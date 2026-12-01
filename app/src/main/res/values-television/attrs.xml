@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android TV: first-run defaults use the larger-screen layout (3 columns in landscape) -->
+    <bool name="isTablet">true</bool>
+    <string translatable="false" name="portraitColumns">2</string>
+    <string translatable="false" name="landscapeColumns">3</string>
+</resources>

@@ -32,6 +32,7 @@ import android.view.ViewGroup
 import android.view.ViewPropertyAnimator
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -134,12 +135,20 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            if (isTvDevice && _binding != null && useController && controllerHideOnTouch && binding.playerControls.root.isVisible) {
-                // TV remote: first Back hides the controls, second Back minimizes the player
-                hideController()
-            } else {
-                minimize()
+            if (isTvDevice && _binding != null && isMaximized) {
+                val focused = activity?.currentFocus
+                if (focused != null && binding.chatLayout.isVisible && focused.isInside(binding.chatLayout)) {
+                    // TV remote: Back from chat returns focus to the player
+                    showControllerAndFocus()
+                    return
+                }
+                if (useController && controllerHideOnTouch && binding.playerControls.root.isVisible) {
+                    // TV remote: first Back hides the controls, second Back minimizes the player
+                    hideController()
+                    return
+                }
             }
+            minimize()
         }
     }
 
@@ -190,8 +199,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         isTvDevice = requireContext().isTv()
         with(binding) {
             if (isTvDevice) {
-                // Mini player can be focused with the D-pad and opened with OK
-                playerLayout.foreground = ContextCompat.getDrawable(requireContext(), R.drawable.tv_focus_outline)
+                // The player surface holds focus while controls are hidden, so the remote never
+                // lands in chat or on an invisible button. When minimized it can be selected
+                // with the D-pad and opened with OK.
+                playerLayout.isFocusable = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    playerLayout.defaultFocusHighlightEnabled = false
+                }
+                // Scrub the seek bar with the remote in the same steps as the fast forward button
+                val seekStep = requireContext().prefs().getString(C.PLAYER_FORWARD, "10")?.toLongOrNull()?.takeIf { it > 0 } ?: 10
+                playerControls.progressBar.setKeyTimeIncrement(seekStep * 1000)
                 playerLayout.setOnClickListener {
                     if (!isMaximized && !isAnimating) {
                         maximize()
@@ -1803,6 +1820,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             controllerIsAnimating = false
                             setListener(null)
                             if (view != null) {
+                                parkFocusIfInControls()
                                 binding.playerControls.root.visibility = View.GONE
                             }
                         }
@@ -1814,8 +1832,19 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             if (force) {
                 controllerAnimation?.cancel()
                 binding.playerControls.root.alpha = 0f
+                parkFocusIfInControls()
                 binding.playerControls.root.visibility = View.GONE
             }
+        }
+    }
+
+    /**
+     * TV: move focus from the controls to the player surface before they are hidden. Otherwise
+     * Android would pass focus to the first focusable view, which can be inside chat.
+     */
+    private fun parkFocusIfInControls() {
+        if (isTvDevice && binding.playerControls.root.hasFocus()) {
+            binding.playerLayout.requestFocus()
         }
     }
 
@@ -1847,16 +1876,37 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
         )
         binding.playerBackground.isClickable = true
-        binding.playerLayout.isFocusable = false
         (activity as? MainActivity)?.setBackgroundFocusable(false)
+        if (isTvDevice) {
+            binding.playerLayout.foreground = null
+            binding.playerLayout.post {
+                // Take focus from the list behind the player when it opens
+                if (_binding != null && isMaximized && activity?.currentFocus?.isInside(binding.root) != true) {
+                    binding.playerLayout.requestFocus()
+                }
+            }
+        }
     }
 
     private fun disableBackground() {
         backgroundVisible = false
         binding.playerBackground.setBackgroundColor(Color.TRANSPARENT)
         binding.playerBackground.isClickable = false
-        binding.playerLayout.isFocusable = isTvDevice
+        if (isTvDevice) {
+            binding.playerLayout.foreground = ContextCompat.getDrawable(requireContext(), R.drawable.tv_focus_outline)
+        }
         (activity as? MainActivity)?.setBackgroundFocusable(true)
+    }
+
+    private fun showControllerAndFocus(preferTimeBar: Boolean = false) {
+        showController(force = true)
+        updateProgress()
+        if (binding.playerControls.root.isVisible) {
+            focusController(preferTimeBar)
+        } else {
+            focusControllerOnShow = true
+            focusTimeBarOnShow = preferTimeBar
+        }
     }
 
     private fun focusController(preferTimeBar: Boolean = false) {
@@ -1890,10 +1940,28 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             return false
         }
         with(binding) {
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+                KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                else -> null
+            }
             val focused = activity?.currentFocus
             if (focused != null && chatLayout.isVisible && focused.isInside(chatLayout)) {
-                // Focus is in chat (message list or input), let it handle keys normally
-                return false
+                // Focus is in chat: let chat handle keys (text input always keeps them)
+                if (direction == null || focused is EditText) {
+                    return false
+                }
+                val next = focused.focusSearch(direction)
+                if (next != null && (next.isInside(chatLayout) || (playerControls.root.isVisible && next.isInside(playerControls.root)))) {
+                    return false
+                }
+                // The D-pad would leave chat with nowhere to go: bring focus back to the player
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && useController) {
+                    showControllerAndFocus()
+                }
+                return true
             }
             val controlsVisible = playerControls.root.isVisible
             val seekable = playbackService?.type != BasePlaybackService.STREAM && playerControls.progressBar.isVisible
@@ -1905,21 +1973,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         return false
                     }
                     if (!controlsVisible) {
-                        if (event.action == KeyEvent.ACTION_DOWN) {
-                            val isSeekKey = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                        // Only react to the first press; holding the key then scrubs the
+                        // focused seek bar instead of firing a seek for every repeat
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            val isSeekKey = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
                             if (seekable && isSeekKey) {
-                                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) rewind() else fastForward()
+                                if (direction == View.FOCUS_LEFT) rewind() else fastForward()
                             }
-                            if (event.repeatCount == 0) {
-                                showController(force = true)
-                                updateProgress()
-                                if (playerControls.root.isVisible) {
-                                    focusController(seekable && isSeekKey)
-                                } else {
-                                    focusControllerOnShow = true
-                                    focusTimeBarOnShow = seekable && isSeekKey
-                                }
-                            }
+                            showControllerAndFocus(seekable && isSeekKey)
                         }
                         return true
                     } else {
