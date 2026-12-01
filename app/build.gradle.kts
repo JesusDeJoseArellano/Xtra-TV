@@ -70,6 +70,7 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.zxing:core:3.5.3") // QR code for TV login
     implementation("androidx.tvprovider:tvprovider:1.1.0") // Android TV home screen row
+    testImplementation("junit:junit:4.13.2")
 
     implementation(libs.material)
     implementation(libs.markwon.core)

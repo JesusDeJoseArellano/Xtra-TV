@@ -68,6 +68,8 @@ import com.github.andreyasadchy.xtra.model.ui.CustomProxy
 import com.github.andreyasadchy.xtra.model.ui.StreamProxy
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.model.ui.VideoSwap
+import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
+import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
 import com.github.andreyasadchy.xtra.player.lowlatency.HlsPlaylistParser
 import com.github.andreyasadchy.xtra.player.lowlatency.HttpEngineDataSource
@@ -978,7 +980,11 @@ class ExoPlayerService : BasePlaybackService() {
                         }
                         url
                     } else {
-                        getStreamPlaylistUrl(channelLogin)
+                        if (isAdFilterEnabled()) {
+                            getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
+                        } else {
+                            getStreamPlaylistUrl(channelLogin)
+                        }
                     }
                     playlistUrl = url
                 }
@@ -996,6 +1002,7 @@ class ExoPlayerService : BasePlaybackService() {
                     val proxyUser = streamProxy?.username
                     val proxyPassword = streamProxy?.password
                     val proxyMultivariantPlaylist = streamProxy?.proxyMultivariantPlaylist == true && !proxyHost.isNullOrBlank() && proxyPort != null
+                    val adFilter = if (isAdFilterEnabled()) createAdFilter(channelLogin) else null
                     player.setMediaSource(
                         HlsMediaSource.Factory(
                             DefaultDataSource.Factory(
@@ -1194,7 +1201,9 @@ class ExoPlayerService : BasePlaybackService() {
                                         ) { false }
                                     }
                                 }
-                            )
+                            ).let { factory ->
+                                adFilter?.let { AdFilterDataSource.Factory(factory, it) } ?: factory
+                            }
                         ).apply {
                             setPlaylistParserFactory(CustomHlsPlaylistParserFactory())
                             setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(
@@ -1223,6 +1232,102 @@ class ExoPlayerService : BasePlaybackService() {
                 }
             }
         }
+    }
+
+    /**
+     * Blocks Twitch ads by swapping in ad-free copies of the stream (see [TwitchAdFilter]).
+     * Not used together with a custom or stream proxy, which handle the stream themselves.
+     */
+    private fun isAdFilterEnabled(): Boolean {
+        return prefs().getBoolean(C.PLAYER_AD_FILTER, true) && !useCustomProxy && !useStreamProxy
+    }
+
+    private fun createAdFilter(channelLogin: String): TwitchAdFilter {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+        return TwitchAdFilter(
+            fetchText = { url ->
+                try {
+                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (response.isSuccessful) response.body.string() else null
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            },
+            loadBackupMasterUrl = { platform, playerType ->
+                runBlocking { loadStreamPlaylistUrlFor(channelLogin, platform, playerType) }
+            },
+            onAdBreak = { ads ->
+                if (ads) {
+                    lifecycleScope.launch {
+                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
+                    }
+                }
+            }
+        )
+    }
+
+    /** The stream's playlist URL for another platform and player type, or null on failure. */
+    private suspend fun loadStreamPlaylistUrlFor(channelLogin: String, platform: String, playerType: String): String? {
+        return try {
+            xtraModule.playerRepository.loadStreamPlaylistUrl(
+                context = this,
+                networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                gqlHeaders = TwitchApiHelper.getGQLHeaders(this, prefs().getBoolean(C.TOKEN_INCLUDE_TOKEN_STREAM, true)),
+                channelLogin = channelLogin,
+                platform = platform,
+                playerType = playerType,
+                supportedCodecs = prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
+                proxyPlaybackAccessToken = false,
+                proxyHost = null,
+                proxyPort = null,
+                proxyUser = null,
+                proxyPassword = null,
+                proxyTimeout = null,
+                enableIntegrity = false
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Starts the stream with a player type that has no ads right now (which skips most
+     * pre-roll ads): the configured one first, then embed and popout. Returns, if every
+     * one has ads, the first one that works (ads are then filtered while playing).
+     */
+    private suspend fun getAdFreeStreamPlaylistUrl(channelLogin: String): String? = withContext(Dispatchers.IO) {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+        fun fetch(url: String): String? {
+            return try {
+                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (response.isSuccessful) response.body.string() else null
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val configured = (prefs().getString(C.TOKEN_PLATFORM, "web")?.takeIf { it.isNotBlank() } ?: "web") to
+                (prefs().getString(C.TOKEN_PLAYER_TYPE, "site")?.takeIf { it.isNotBlank() } ?: "site")
+        val attempts = listOf(configured, "web" to "embed", "web" to "popout").distinct()
+        var firstWorking: String? = null
+        for ((index, attempt) in attempts.withIndex()) {
+            val url = if (index == 0) {
+                getStreamPlaylistUrl(channelLogin)
+            } else {
+                loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
+            } ?: continue
+            if (firstWorking == null) {
+                firstWorking = url
+            }
+            val master = fetch(url) ?: continue
+            val mediaUrl = TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url ?: continue
+            val media = fetch(mediaUrl) ?: continue
+            if (!media.contains("stitched")) {
+                return@withContext url
+            }
+        }
+        firstWorking
     }
 
     private suspend fun getStreamPlaylistUrl(channelLogin: String, streamProxy: StreamProxy? = null): String? {

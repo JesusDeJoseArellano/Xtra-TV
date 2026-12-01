@@ -603,4 +603,7 @@
     <string name="tv_login_browser" tools:ignore="MissingTranslation">Log in with the browser instead</string>
     <string name="tv_home_channel_name" tools:ignore="MissingTranslation">Followed live</string>
     <string name="tv_no_other_followed_streams" tools:ignore="MissingTranslation">No other followed channels are live</string>
+    <string name="ad_filter" tools:ignore="MissingTranslation">Block ads</string>
+    <string name="ad_filter_summary" tools:ignore="MissingTranslation">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
+    <string name="blocking_ads" tools:ignore="MissingTranslation">Blocking ads</string>
 </resources>
