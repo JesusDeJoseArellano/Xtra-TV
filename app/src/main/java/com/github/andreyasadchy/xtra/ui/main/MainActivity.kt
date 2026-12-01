@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.ext.SdkExtensions
 import android.text.format.Formatter
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
@@ -629,6 +630,24 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         restorePlayerFragment()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Let a maximized player handle D-pad / remote keys first (Android TV)
+        if ((playerFragment as? PlayerFragment)?.handleKeyEvent(event) == true) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Stops D-pad focus from moving to the screens behind the player while it is maximized.
+     */
+    fun setBackgroundFocusable(focusable: Boolean) {
+        if (!::binding.isInitialized) return
+        val mode = if (focusable) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        binding.navHostFragment.descendantFocusability = mode
+        binding.navBarContainer.descendantFocusability = mode
     }
 
     override fun onDestroy() {

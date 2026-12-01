@@ -21,6 +21,7 @@ import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.RoundedCorner
@@ -37,6 +38,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.trackPipAnimationHintView
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -75,6 +77,7 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
 import com.github.andreyasadchy.xtra.util.isKeyboardShown
+import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -123,12 +126,20 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private val controllerHideAction = Runnable { if (view != null) hideController() }
     private var controllerIsAnimating = false
     private var controllerAnimation: ViewPropertyAnimator? = null
+    private var focusControllerOnShow = false
+    private var focusTimeBarOnShow = false
+    private var isTvDevice = false
     private var backgroundColor: Int? = null
     private var backgroundVisible = false
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            minimize()
+            if (isTvDevice && _binding != null && useController && controllerHideOnTouch && binding.playerControls.root.isVisible) {
+                // TV remote: first Back hides the controls, second Back minimizes the player
+                hideController()
+            } else {
+                minimize()
+            }
         }
     }
 
@@ -176,7 +187,17 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        isTvDevice = requireContext().isTv()
         with(binding) {
+            if (isTvDevice) {
+                // Mini player can be focused with the D-pad and opened with OK
+                playerLayout.foreground = ContextCompat.getDrawable(requireContext(), R.drawable.tv_focus_outline)
+                playerLayout.setOnClickListener {
+                    if (!isMaximized && !isAnimating) {
+                        maximize()
+                    }
+                }
+            }
             viewLifecycleOwner.lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     viewModel.integrity.collect {
@@ -1728,7 +1749,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     controllerIsAnimating = true
                                     if (view != null) {
                                         binding.playerControls.root.visibility = View.VISIBLE
+                                        if (focusControllerOnShow) {
+                                            focusController(focusTimeBarOnShow)
+                                        }
                                     }
+                                    focusControllerOnShow = false
+                                    focusTimeBarOnShow = false
                                 }
 
                                 override fun onAnimationEnd(animation: Animator) {
@@ -1821,12 +1847,96 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
         )
         binding.playerBackground.isClickable = true
+        binding.playerLayout.isFocusable = false
+        (activity as? MainActivity)?.setBackgroundFocusable(false)
     }
 
     private fun disableBackground() {
         backgroundVisible = false
         binding.playerBackground.setBackgroundColor(Color.TRANSPARENT)
         binding.playerBackground.isClickable = false
+        binding.playerLayout.isFocusable = isTvDevice
+        (activity as? MainActivity)?.setBackgroundFocusable(true)
+    }
+
+    private fun focusController(preferTimeBar: Boolean = false) {
+        with(binding.playerControls) {
+            val target = when {
+                preferTimeBar && progressBar.isVisible -> progressBar
+                playPause.isVisible -> playPause
+                else -> null
+            }
+            if (target?.requestFocus() != true) {
+                root.requestFocus()
+            }
+        }
+    }
+
+    private fun View.isInside(parent: View): Boolean {
+        var current: View? = this
+        while (current != null) {
+            if (current === parent) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    /**
+     * Handles D-pad / TV remote keys while the player is maximized.
+     * Returns true when the event was consumed.
+     */
+    fun handleKeyEvent(event: KeyEvent): Boolean {
+        if (!isTvDevice || _binding == null || !isAdded || !isMaximized || isAnimating) {
+            return false
+        }
+        with(binding) {
+            val focused = activity?.currentFocus
+            if (focused != null && chatLayout.isVisible && focused.isInside(chatLayout)) {
+                // Focus is in chat (message list or input), let it handle keys normally
+                return false
+            }
+            val controlsVisible = playerControls.root.isVisible
+            val seekable = playbackService?.type != BasePlaybackService.STREAM && playerControls.progressBar.isVisible
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (!useController) {
+                        return false
+                    }
+                    if (!controlsVisible) {
+                        if (event.action == KeyEvent.ACTION_DOWN) {
+                            val isSeekKey = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                            if (seekable && isSeekKey) {
+                                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) rewind() else fastForward()
+                            }
+                            if (event.repeatCount == 0) {
+                                showController(force = true)
+                                updateProgress()
+                                if (playerControls.root.isVisible) {
+                                    focusController(seekable && isSeekKey)
+                                } else {
+                                    focusControllerOnShow = true
+                                    focusTimeBarOnShow = seekable && isSeekKey
+                                }
+                            }
+                        }
+                        return true
+                    } else {
+                        if (event.action == KeyEvent.ACTION_DOWN) {
+                            // Any key press keeps the controls on screen
+                            showController(force = true)
+                            if (playerControls.root.findFocus() == null) {
+                                focusController()
+                                return true
+                            }
+                        }
+                        return false
+                    }
+                }
+            }
+        }
+        return false
     }
 
     private fun getHorizontalInsets(windowInsets: WindowInsetsCompat?): Int {
@@ -2370,6 +2480,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     override fun onDestroyView() {
         super.onDestroyView()
+        (activity as? MainActivity)?.setBackgroundFocusable(true)
         _binding = null
     }
 
