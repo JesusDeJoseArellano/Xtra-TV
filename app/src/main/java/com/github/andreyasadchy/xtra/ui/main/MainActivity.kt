@@ -92,6 +92,7 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.applyTheme
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.handleTvTabKey
 import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
@@ -664,6 +665,13 @@ class MainActivity : AppCompatActivity() {
                 startVoiceSearch()
             }
             return true
+        }
+        if (isTvDevice) {
+            // Move between a screen's tab bar (Games / Live / Videos / Channels...) and its lists
+            val focused = currentFocus
+            if (focused != null && handleTvTabKey(focused, event)) {
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }
