@@ -13,9 +13,8 @@ import java.io.ByteArrayOutputStream
  * Passes Twitch live playlists through [TwitchAdFilter]; everything else (video segments)
  * goes straight to [upstream]. If filtering fails, the original playlist is used.
  *
- * Works whether the stream comes straight from Twitch or through a custom proxy: the stream's
- * own URL ([masterUrl]) and any .m3u8 are read, and a playlist listing variants is treated as
- * the multivariant playlist.
+ * The stream's own URL ([masterUrl]) and any .m3u8 are read, and a playlist listing variants is
+ * treated as the multivariant playlist.
  */
 @OptIn(UnstableApi::class)
 class AdFilterDataSource(
