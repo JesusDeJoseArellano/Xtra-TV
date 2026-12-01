@@ -11,8 +11,6 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.http.HttpEngine
-import android.net.http.ProxyOptions
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -62,16 +60,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.Credentials
 import okhttp3.Request
-import org.chromium.net.CronetEngine
-import org.chromium.net.CronetProvider
-import org.chromium.net.QuicOptions
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.InetSocketAddress
-import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.floor
@@ -206,28 +198,13 @@ class StreamDownloadService : LifecycleService() {
         val platform = prefs().getString(C.TOKEN_PLATFORM, "web")
         val playerType = prefs().getString(C.TOKEN_PLAYER_TYPE, "site")
         val supportedCodecs = prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264")
-        val useCustomProxy = prefs().getBoolean(C.PLAYER_USE_CUSTOM_PROXY, true)
-        val customProxyList = if (useCustomProxy) {
-            xtraModule.playerRepository.getCustomProxies().filter {
-                it.enabled && !it.url.isNullOrBlank()
-            }.sortedBy { it.position }
-        } else null
-        var currentCustomProxy = 0
-        val useStreamProxy = prefs().getBoolean(C.PLAYER_USE_STREAM_PROXY, false)
-        val streamProxyList = if (useStreamProxy) {
-            xtraModule.playerRepository.getStreamProxies().filter {
-                it.enabled && !it.host.isNullOrBlank() && it.port != null
-                        && (it.proxyPlaybackAccessToken || it.proxyMultivariantPlaylist)
-            }.sortedBy { it.position }
-        } else null
-        var currentStreamProxy = 0
         var offlineVideo = currentOfflineVideo
         var downloadProgress = currentDownloadProgress
         val path = offlineVideo.downloadPath!!
         val quality = offlineVideo.quality
         var startTime = System.currentTimeMillis()
         var endTime = startWait?.let { System.currentTimeMillis() + it }
-        var playlistUrl = xtraModule.playerRepository.loadStreamPlaylistUrl(this@StreamDownloadService, networkLibrary, gqlHeaders, channelLogin, platform, playerType, supportedCodecs, false, null, null, null, null, null, false)
+        var playlistUrl = xtraModule.playerRepository.loadStreamPlaylistUrl(networkLibrary, gqlHeaders, channelLogin, platform, playerType, supportedCodecs, false)
         while (true) {
             val playlist = when {
                 networkLibrary == C.HTTP_ENGINE && xtraModule.httpEngine.value != null -> @SuppressLint("NewApi") {
@@ -277,156 +254,7 @@ class StreamDownloadService : LifecycleService() {
                 }
             }
             if (!playlist.isNullOrBlank()) {
-                var proxyUrl = if (useCustomProxy) {
-                    customProxyList?.getOrNull(currentCustomProxy)?.let { proxy ->
-                        proxy.url?.let { proxyUrl ->
-                            (proxyUrl.toUri().takeIf { it.host != null } ?: "https://$proxyUrl".toUri()).let { uri ->
-                                if (proxy.addQueryParams) {
-                                    val source = uri.getQueryParameter("allow_source") == null
-                                    val audio = uri.getQueryParameter("allow_audio_only") == null
-                                    val lowLatency = uri.getQueryParameter("fast_bread") == null
-                                    val unavailable = uri.getQueryParameter("include_unavailable") == null
-                                    val codecs = !supportedCodecs.isNullOrBlank() && uri.getQueryParameter("supported_codecs") == null
-                                    if (source || audio || lowLatency || unavailable || codecs) {
-                                        uri.buildUpon().apply {
-                                            if (source) {
-                                                appendQueryParameter("allow_source", "true")
-                                            }
-                                            if (audio) {
-                                                appendQueryParameter("allow_audio_only", "true")
-                                            }
-                                            if (lowLatency) {
-                                                appendQueryParameter("fast_bread", "true")
-                                            }
-                                            if (unavailable) {
-                                                appendQueryParameter("include_unavailable", "true")
-                                            }
-                                            if (codecs) {
-                                                appendQueryParameter("supported_codecs", supportedCodecs)
-                                            }
-                                        }.build()
-                                    } else uri
-                                } else uri
-                            }.toString().replace("\$channel", channelLogin)
-                        }
-                    }
-                } else null
-                val qualities = if (proxyUrl != null) {
-                    var result: List<VideoQuality>
-                    while (true) {
-                        val proxyTimeout = prefs().getString(C.PROXY_TIMEOUT, "3000")?.toIntOrNull() ?: 3000
-                        val newPlaylist = loadPlaylist(proxyUrl!!, networkLibrary, false, null, null, null, null, proxyTimeout)
-                        if (!newPlaylist.isNullOrBlank()) {
-                            result = getQualities(newPlaylist).ifEmpty { getQualities(playlist) }
-                            break
-                        } else {
-                            currentCustomProxy += 1
-                            proxyUrl = customProxyList?.getOrNull(currentCustomProxy)?.let { proxy ->
-                                proxy.url?.let { proxyUrl ->
-                                    (proxyUrl.toUri().takeIf { it.host != null } ?: "https://$proxyUrl".toUri()).let { uri ->
-                                        if (proxy.addQueryParams) {
-                                            val source = uri.getQueryParameter("allow_source") == null
-                                            val audio = uri.getQueryParameter("allow_audio_only") == null
-                                            val lowLatency = uri.getQueryParameter("fast_bread") == null
-                                            val unavailable = uri.getQueryParameter("include_unavailable") == null
-                                            val codecs = !supportedCodecs.isNullOrBlank() && uri.getQueryParameter("supported_codecs") == null
-                                            if (source || audio || lowLatency || unavailable || codecs) {
-                                                uri.buildUpon().apply {
-                                                    if (source) {
-                                                        appendQueryParameter("allow_source", "true")
-                                                    }
-                                                    if (audio) {
-                                                        appendQueryParameter("allow_audio_only", "true")
-                                                    }
-                                                    if (lowLatency) {
-                                                        appendQueryParameter("fast_bread", "true")
-                                                    }
-                                                    if (unavailable) {
-                                                        appendQueryParameter("include_unavailable", "true")
-                                                    }
-                                                    if (codecs) {
-                                                        appendQueryParameter("supported_codecs", supportedCodecs)
-                                                    }
-                                                }.build()
-                                            } else uri
-                                        } else uri
-                                    }.toString().replace("\$channel", channelLogin)
-                                }
-                            }
-                            if (proxyUrl == null) {
-                                result = getQualities(playlist)
-                                break
-                            }
-                        }
-                    }
-                    result
-                } else {
-                    var streamProxy = if (useStreamProxy) {
-                        streamProxyList?.getOrNull(currentStreamProxy)
-                    } else null
-                    val proxyTimeout = prefs().getString(C.PROXY_TIMEOUT, "3000")?.toIntOrNull() ?: 3000
-                    if (streamProxy != null) {
-                        val proxyHost = streamProxy.host
-                        val proxyPort = streamProxy.port
-                        val proxyUser = streamProxy.username
-                        val proxyPassword = streamProxy.password
-                        val playlistUrl = if (streamProxy.proxyPlaybackAccessToken) {
-                            var result: String
-                            while (true) {
-                                val newPlaylistUrl = try {
-                                    xtraModule.playerRepository.loadStreamPlaylistUrl(this@StreamDownloadService, networkLibrary, gqlHeaders, channelLogin, platform, playerType, supportedCodecs, true, proxyHost, proxyPort, proxyUser, proxyPassword, proxyTimeout, false)
-                                } catch (e: Exception) {
-                                    null
-                                }
-                                if (!newPlaylistUrl.isNullOrBlank()) {
-                                    result = newPlaylistUrl
-                                    break
-                                } else {
-                                    currentStreamProxy += 1
-                                    streamProxy = streamProxyList?.getOrNull(currentStreamProxy)
-                                    if (streamProxy == null || !streamProxy.proxyPlaybackAccessToken) {
-                                        result = playlistUrl
-                                        break
-                                    }
-                                }
-                            }
-                            result
-                        } else {
-                            playlistUrl
-                        }
-                        if (streamProxy != null) {
-                            if (streamProxy.proxyMultivariantPlaylist) {
-                                var result: List<VideoQuality>
-                                while (true) {
-                                    val newPlaylist = loadPlaylist(playlistUrl, networkLibrary, true, proxyHost, proxyPort, proxyUser, proxyPassword, proxyTimeout)
-                                    if (!newPlaylist.isNullOrBlank()) {
-                                        result = getQualities(newPlaylist).ifEmpty { getQualities(playlist) }
-                                        break
-                                    } else {
-                                        currentStreamProxy += 1
-                                        streamProxy = streamProxyList?.getOrNull(currentStreamProxy)
-                                        if (streamProxy == null || !streamProxy.proxyMultivariantPlaylist) {
-                                            result = getQualities(playlist)
-                                            break
-                                        }
-                                    }
-                                }
-                                result
-                            } else {
-                                val newPlaylist = loadPlaylist(playlistUrl, networkLibrary, false, null, null, null, null, null)
-                                if (!newPlaylist.isNullOrBlank()) {
-                                    getQualities(newPlaylist).ifEmpty { getQualities(playlist) }
-                                } else {
-                                    getQualities(playlist)
-                                }
-                            }
-                        } else {
-                            getQualities(playlist)
-                        }
-                    } else {
-                        getQualities(playlist)
-                    }
-                }
+                val qualities = getQualities(playlist)
                 if (qualities.isNotEmpty()) {
                     val selectedQuality = if (!quality.isNullOrBlank()) {
                         val audio = if (quality.startsWith("audio", true)) {
@@ -547,7 +375,7 @@ class StreamDownloadService : LifecycleService() {
                     }
                     endTime = endWait?.let { System.currentTimeMillis() + it }
                     if (continueDownloading) {
-                        playlistUrl = xtraModule.playerRepository.loadStreamPlaylistUrl(this@StreamDownloadService, networkLibrary, gqlHeaders, channelLogin, platform, playerType, supportedCodecs, false, null, null, null, null, null, false)
+                        playlistUrl = xtraModule.playerRepository.loadStreamPlaylistUrl(networkLibrary, gqlHeaders, channelLogin, platform, playerType, supportedCodecs, false)
                     }
                 }
             }
@@ -561,192 +389,6 @@ class StreamDownloadService : LifecycleService() {
             } else {
                 break
             }
-        }
-    }
-
-    private suspend fun loadPlaylist(playlistUrl: String, networkLibrary: String?, useProxy: Boolean, proxyHost: String?, proxyPort: Int?, proxyUser: String?, proxyPassword: String?, proxyTimeout: Int?): String? = withContext(Dispatchers.IO) {
-        val useProxy = useProxy && !proxyHost.isNullOrBlank() && proxyPort != null
-        try {
-            when {
-                networkLibrary == C.HTTP_ENGINE && xtraModule.httpEngine.value != null -> @SuppressLint("NewApi") {
-                    val httpEngine = if (useProxy) {
-                        val proxyHeaders = if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                            listOf(android.util.Pair("Proxy-Authorization", Base64.encodeToString("$proxyUser:$proxyPassword".toByteArray(), Base64.NO_WRAP)))
-                        } else emptyList()
-                        val builder = HttpEngine.Builder(application)
-                        try {
-                            builder.setProxyOptions(ProxyOptions.fromProxyList(
-                                listOf(
-                                    android.net.http.Proxy.createHttpProxy(
-                                        android.net.http.Proxy.SCHEME_HTTP,
-                                        proxyHost,
-                                        proxyPort,
-                                        xtraModule.cronetExecutor.value,
-                                        object : android.net.http.Proxy.HttpConnectCallback {
-                                            override fun onBeforeRequest(request: android.net.http.Proxy.HttpConnectCallback.Request) {
-                                                request.proceed(proxyHeaders)
-                                            }
-
-                                            override fun onResponseReceived(responseHeaders: List<android.util.Pair<String?, String?>?>, statusCode: Int): Int {
-                                                return android.net.http.Proxy.HttpConnectCallback.RESPONSE_ACTION_PROCEED
-                                            }
-                                        }
-                                    )
-                                ),
-                                ProxyOptions.ALL_PROXIES_FAILED_BEHAVIOR_DISALLOW_DIRECT
-                            ))
-                        } catch (e: NoClassDefFoundError) {
-                            null
-                        }?.build()
-                    } else {
-                        xtraModule.httpEngine.value!!
-                    }
-                    if (httpEngine != null) {
-                        val response = suspendCancellableCoroutine { continuation ->
-                            val timeout = NetworkUtils.HttpEngineTimeout(proxyTimeout?.toLong() ?: CRONET_TIMEOUT)
-                            val request = httpEngine.newUrlRequestBuilder(
-                                playlistUrl,
-                                xtraModule.cronetExecutor.value,
-                                NetworkUtils.ByteArrayUrlCallback(continuation, timeout)
-                            ).build()
-                            timeout.start(request, continuation)
-                            request.start()
-                            continuation.invokeOnCancellation {
-                                request.cancel()
-                                timeout.stop()
-                            }
-                        }
-                        if (response.info.httpStatusCode in 200..299) {
-                            response.body.decodeToString()
-                        } else null
-                    } else {
-                        okHttpClient.value.newBuilder().apply {
-                            if (proxyTimeout != null) {
-                                val proxyTimeout = proxyTimeout.toLong()
-                                connectTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                writeTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                readTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                            }
-                            proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort!!)))
-                            if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                                proxyAuthenticator { _, response ->
-                                    response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(proxyUser, proxyPassword)).build()
-                                }
-                            }
-                        }.build().newCall(Request.Builder().url(playlistUrl).build()).executeAsync().use { response ->
-                            if (response.isSuccessful) {
-                                response.body.string()
-                            } else null
-                        }
-                    }
-                }
-                networkLibrary == C.CRONET && xtraModule.cronetEngine.value != null -> {
-                    val cronetEngine = if (useProxy) {
-                        if (CronetProvider.getAllProviders(application).any { it.isEnabled }) {
-                            val proxyHeaders = if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                                mapOf("Proxy-Authorization" to Base64.encodeToString("$proxyUser:$proxyPassword".toByteArray(), Base64.NO_WRAP)).entries.toList()
-                            } else emptyList()
-                            val builder = CronetEngine.Builder(application).apply {
-                                val userAgent = "Cronet/" + defaultUserAgent.substringAfter("Cronet/", "").substringBefore(')')
-                                setUserAgent(userAgent)
-                                @QuicOptions.Experimental
-                                setQuicOptions(QuicOptions.builder().setHandshakeUserAgent(userAgent).build())
-                            }
-                            try {
-                                @org.chromium.net.ProxyOptions.Experimental
-                                builder.setProxyOptions(org.chromium.net.ProxyOptions(
-                                    listOf(
-                                        org.chromium.net.Proxy(
-                                            org.chromium.net.Proxy.HTTP,
-                                            proxyHost,
-                                            proxyPort,
-                                            xtraModule.cronetExecutor.value,
-                                            object : org.chromium.net.Proxy.Callback() {
-                                                override fun onBeforeTunnelRequest(request: Request) {
-                                                    request.proceed(proxyHeaders)
-                                                }
-
-                                                override fun onTunnelHeadersReceived(responseHeaders: List<Map.Entry<String?, String?>?>, statusCode: Int): Boolean {
-                                                    return true
-                                                }
-                                            }
-                                        )
-                                    )
-                                ))
-                            } catch (e: UnsupportedOperationException) {
-                                null
-                            }?.build()
-                        } else null
-                    } else {
-                        xtraModule.cronetEngine.value!!
-                    }
-                    if (cronetEngine != null) {
-                        val response = suspendCancellableCoroutine { continuation ->
-                            val timeout = NetworkUtils.CronetTimeout(proxyTimeout?.toLong() ?: CRONET_TIMEOUT)
-                            val request = cronetEngine.newUrlRequestBuilder(
-                                playlistUrl,
-                                NetworkUtils.ByteArrayCronetCallback(continuation, timeout),
-                                xtraModule.cronetExecutor.value
-                            ).build()
-                            timeout.start(request, continuation)
-                            request.start()
-                            continuation.invokeOnCancellation {
-                                request.cancel()
-                                timeout.stop()
-                            }
-                        }
-                        if (response.info.httpStatusCode in 200..299) {
-                            response.body.decodeToString()
-                        } else null
-                    } else {
-                        okHttpClient.value.newBuilder().apply {
-                            if (proxyTimeout != null) {
-                                val proxyTimeout = proxyTimeout.toLong()
-                                connectTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                writeTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                readTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                            }
-                            proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort!!)))
-                            if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                                proxyAuthenticator { _, response ->
-                                    response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(proxyUser, proxyPassword)).build()
-                                }
-                            }
-                        }.build().newCall(Request.Builder().url(playlistUrl).build()).executeAsync().use { response ->
-                            if (response.isSuccessful) {
-                                response.body.string()
-                            } else null
-                        }
-                    }
-                }
-                else -> {
-                    val okHttpClient = if (useProxy) {
-                        okHttpClient.value.newBuilder().apply {
-                            if (proxyTimeout != null) {
-                                val proxyTimeout = proxyTimeout.toLong()
-                                connectTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                writeTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                                readTimeout(proxyTimeout, TimeUnit.MILLISECONDS)
-                            }
-                            proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort)))
-                            if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                                proxyAuthenticator { _, response ->
-                                    response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(proxyUser, proxyPassword)).build()
-                                }
-                            }
-                        }.build()
-                    } else {
-                        okHttpClient.value
-                    }
-                    okHttpClient.newCall(Request.Builder().url(playlistUrl).build()).executeAsync().use { response ->
-                        if (response.isSuccessful) {
-                            response.body.string()
-                        } else null
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            null
         }
     }
 

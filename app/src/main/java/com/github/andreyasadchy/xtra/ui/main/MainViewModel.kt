@@ -12,7 +12,6 @@ import android.net.NetworkCapabilities
 import android.net.http.HttpEngine
 import android.widget.Toast
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -23,14 +22,11 @@ import com.github.andreyasadchy.xtra.XtraApp
 import com.github.andreyasadchy.xtra.model.PlaybackState
 import com.github.andreyasadchy.xtra.model.VideoPosition
 import com.github.andreyasadchy.xtra.model.ui.Clip
-import com.github.andreyasadchy.xtra.model.ui.CustomProxy
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
-import com.github.andreyasadchy.xtra.model.ui.StreamProxy
 import com.github.andreyasadchy.xtra.model.ui.Tag
 import com.github.andreyasadchy.xtra.model.ui.User
 import com.github.andreyasadchy.xtra.model.ui.Video
-import com.github.andreyasadchy.xtra.model.ui.VideoSwap
 import com.github.andreyasadchy.xtra.repository.AuthRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
@@ -1183,86 +1179,6 @@ class MainViewModel(
     fun deleteOldImages() {
         viewModelScope.launch(Dispatchers.IO) {
             localChannelFollowsRepository.deleteOldImages()
-        }
-    }
-
-    fun updateProxies(oldProxy: String?) {
-        viewModelScope.launch(Dispatchers.IO) {
-            playerRepository.saveCustomProxies(
-                listOf(
-                    Pair("eu.luminous.dev/live/\$channel", true),
-                    Pair("eu2.luminous.dev/live/\$channel", true),
-                    Pair("eu3.luminous.dev/live/\$channel", true),
-                    Pair("as.luminous.dev/live/\$channel", true),
-                    Pair("lb-eu.cdn-perfprod.com/live/\$channel", true),
-                    Pair("lb-eu2.cdn-perfprod.com/live/\$channel", true),
-                    Pair("lb-eu3.cdn-perfprod.com/live/\$channel", true),
-                    Pair("lb-eu4.cdn-perfprod.com/live/\$channel", true),
-                    Pair("lb-eu5.cdn-perfprod.com/live/\$channel", true),
-                    Pair("lb-na.cdn-perfprod.com/live/\$channel", false),
-                    Pair("lb-sa.cdn-perfprod.com/live/\$channel", false),
-                    Pair("lb-as.cdn-perfprod.com/live/\$channel", false),
-                ).let { list ->
-                    if (!oldProxy.isNullOrBlank() &&
-                        oldProxy.toUri().host != "api.ttv.lol" &&
-                        oldProxy.substringAfter("://").substringBefore('?').let { url ->
-                            list.find { it.first == url } == null
-                        }
-                    ) {
-                        listOf(Pair(oldProxy, true)) + list
-                    } else {
-                        list
-                    }
-                }.mapIndexed { index, pair ->
-                    CustomProxy(pair.first, true, index, pair.second)
-                }
-            )
-        }
-    }
-
-    fun deleteOldProxy() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val list = playerRepository.getCustomProxies().sortedBy { it.position }.toMutableList()
-            val item = list.find { it.url?.toUri()?.host == "api.ttv.lol" }
-            if (item != null) {
-                list.remove(item)
-                val items = list.onEachIndexed { index, proxy ->
-                    proxy.position = index
-                }
-                playerRepository.deleteCustomProxy(item)
-                playerRepository.updateCustomProxies(items)
-            }
-        }
-    }
-
-    fun updateStreamProxies(host: String?, port: Int?, username: String?, password: String?, proxyPlaybackAccessToken: Boolean, proxyMultivariantPlaylist: Boolean, proxyMediaPlaylist: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            playerRepository.saveStreamProxies(
-                mutableListOf<StreamProxy>().apply {
-                    if (!host.isNullOrBlank() && port != null) {
-                        add(StreamProxy(host, port, username, password, proxyPlaybackAccessToken, proxyMultivariantPlaylist, proxyMediaPlaylist, 0))
-                        if (host != "firefox.api.cdn-perfprod.com" || port != 2023) {
-                            add(StreamProxy("firefox.api.cdn-perfprod.com", 2023, position = 1))
-                        }
-                    } else {
-                        add(StreamProxy("firefox.api.cdn-perfprod.com", 2023, position = 0))
-                    }
-                }
-            )
-        }
-    }
-
-    fun setDefaultVideoSwapItems() {
-        viewModelScope.launch(Dispatchers.IO) {
-            playerRepository.saveVideoSwapItems(
-                listOf(
-                    Triple("android", "autoplay", true),
-                    Triple("web", "embed", false),
-                    Triple("web", "popout", false),
-                ).mapIndexed { index, triple ->
-                    VideoSwap(triple.first, triple.second, index, triple.third)
-                }
-            )
         }
     }
 
