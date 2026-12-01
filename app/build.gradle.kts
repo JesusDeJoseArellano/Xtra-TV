@@ -19,12 +19,24 @@ android {
             storeFile = file("debug-keystore.jks")
             storePassword = "123456"
         }
+        // Xtra TV release key. The keystore is protected by a long random password, which is
+        // only stored as the XTRA_TV_KEYSTORE_PASSWORD secret (GitHub Actions) or environment variable.
+        val releasePassword = System.getenv("XTRA_TV_KEYSTORE_PASSWORD")
+        if (!releasePassword.isNullOrBlank()) {
+            create("release") {
+                keyAlias = "xtratv"
+                keyPassword = releasePassword
+                storeFile = file("release-keystore.p12")
+                storePassword = releasePassword
+                storeType = "PKCS12"
+            }
+        }
     }
     namespace = "com.github.andreyasadchy.xtra"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.github.andreyasadchy.xtra"
+        applicationId = "io.github.jesusdejosearellano.xtratv"
         minSdk = 24
         targetSdk = 37
         versionCode = 121
@@ -41,7 +53,7 @@ android {
             isShrinkResources = true
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures {

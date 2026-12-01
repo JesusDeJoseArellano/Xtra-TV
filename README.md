@@ -1,21 +1,55 @@
-# Xtra for Twitch
+# Xtra TV
 
-<img src="https://github.com/AndreyAsadchy/Xtra/blob/197ba90cac879abd2a5645393ce361847f12fa0b/app/src/main/ic_launcher-web.png" align="left" width="100"/>
+<img src="app/src/main/res/drawable-xhdpi/tv_banner.png" alt="Xtra TV" width="320"/>
 
-Xtra is a Twitch player and browser for Android.
+An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitch player and browser for Android, made for **Android TV and Google TV** and the TV remote.
 
-</br>
-</br>
+> Xtra TV is not affiliated with Twitch or with the Xtra developers. Please don't report Xtra TV problems to the original Xtra project; open an issue here instead.
 
-## Download
+## What's different from Xtra
 
-[<img src="https://f-droid.org/badge/get-it-on.png"
-      alt="Get it on F-Droid"
-      height="80">](https://f-droid.org/packages/com.github.andreyasadchy.xtra/)
+**Made for the TV remote**
+- Everything works with the D-pad, with clear highlights on the selected button or card, and cards that grow when selected
+- Side menu instead of the bottom tab bar
+- Player: OK or the arrows show the controls, left/right skip back and forward in videos, holding left/right scrubs, Back hides the controls and then shrinks the player
+- Shortcuts: Channel up/down switches between your followed channels that are live, Up toggles chat, Menu opens the player settings
+- The shrunken player can be selected and opened again with the remote
 
-You can find released APKs [here](https://github.com/crackededed/Xtra/releases/tag/latest).
+**Easier on a TV**
+- Log in by scanning a QR code with your phone, or by entering a short code at twitch.tv/activate (no typing a password with the remote)
+- Voice search with the remote's search button, and searches from the Google Assistant
+- A row of your followed channels that are live on the Android TV home screen (classic Android TV launcher; Google TV doesn't show app rows)
+- Larger chat that is read-only by default (the chat input button shows the text box), and 3 columns of streams
 
-[Xtra subreddit](https://www.reddit.com/r/XtraForTwitch)
+**Ad blocking for live streams** (Settings › Playback › Block ads, on by default)
+- When a stream opens, Xtra TV picks a Twitch player type that has no ads, which skips most pre-roll ads
+- During an ad break, it switches to an ad-free copy of the same stream and quality and stitches it in, so playback continues without restarting; if there is none, the ads are cut out
+- Not used together with a custom or stream proxy
 
-## License
-Xtra is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+Xtra TV installs as a separate app (`io.github.jesusdejosearellano.xtratv`), so it can sit next to the official Xtra.
+
+## Download and install on your TV
+
+1. Download **Xtra-TV.apk** from the [latest release](https://github.com/JesusDeJoseArellano/Xtra-TV/releases/tag/latest).
+2. Get it onto your TV, for example with the **Send Files to TV** app on your phone and TV, or with the **Downloader** app on the TV.
+3. When the TV asks, allow that app to install unknown apps, then open the APK and install it.
+
+The app can also notify you about new versions: Settings › Updates.
+
+## Please note
+
+Blocking ads may go against Twitch's terms of service. Use it at your own risk.
+
+## Building
+
+Releases are built by GitHub Actions on every push to `master` and signed with the Xtra TV key, whose password is stored only in the `XTRA_TV_KEYSTORE_PASSWORD` secret. Without that password, builds are signed with the public debug key.
+
+```
+./gradlew assembleRelease
+```
+
+## Credits and license
+
+Based on [Xtra](https://github.com/crackededed/Xtra) by its developers and contributors. The ad blocking is ported from [Xtraios](https://github.com/JesusDeJoseArellano/Xtraios).
+
+Like Xtra, Xtra TV is licensed under the [GNU Affero General Public License v3.0](LICENSE). The changes made in this fork are listed in its [commit history](https://github.com/JesusDeJoseArellano/Xtra-TV/commits/master).
