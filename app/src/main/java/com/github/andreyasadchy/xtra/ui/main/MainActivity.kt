@@ -26,7 +26,6 @@ import android.os.ext.SdkExtensions
 import android.speech.RecognizerIntent
 import android.text.format.Formatter
 import android.view.KeyEvent
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -37,7 +36,6 @@ import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.res.use
@@ -59,8 +57,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
-import androidx.navigation.ui.NavigationUI
-import androidx.navigation.ui.setupWithNavController
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -76,7 +72,6 @@ import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
-import com.github.andreyasadchy.xtra.ui.common.Scrollable
 import com.github.andreyasadchy.xtra.ui.download.StreamDownloadService
 import com.github.andreyasadchy.xtra.ui.download.VideoDownloadService
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
@@ -100,9 +95,6 @@ import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
 import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
-import com.google.android.material.color.MaterialColors
-import com.google.android.material.navigation.NavigationBarView
-import com.google.android.material.navigationrail.NavigationRailView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.chromium.net.CronetProvider
@@ -147,9 +139,6 @@ class MainActivity : AppCompatActivity() {
     var logoutResultLauncher: ActivityResultLauncher<Intent>? = null
     private var voiceSearchLauncher: ActivityResultLauncher<Intent>? = null
     private val isTvDevice by lazy { isTv() }
-    private var navRail: NavigationRailView? = null
-    private val navigationBar: NavigationBarView
-        get() = navRail ?: binding.navBar
     private var updateDownloadDialogBinding: DialogUpdateDownloadBinding? = null
     private var updateDownloadDialog: AlertDialog? = null
 
@@ -215,7 +204,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (isTvDevice) {
-            setupTvNavigationRail()
             TvHomeChannel.schedule(this)
         }
 
@@ -698,30 +686,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Android TV: replace the bottom tab bar with a side menu, the standard TV layout.
-     */
-    private fun setupTvNavigationRail() {
-        val rail = NavigationRailView(this).apply {
-            id = R.id.navRail
-            labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-        }
-        binding.root.addView(rail, 0, ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.WRAP_CONTENT, 0).apply {
-            startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        })
-        binding.navHostFragment.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            width = 0
-            leftToLeft = ConstraintLayout.LayoutParams.UNSET
-            rightToRight = ConstraintLayout.LayoutParams.UNSET
-            startToEnd = R.id.navRail
-            endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-        }
-        binding.navBarContainer.visibility = View.GONE
-        navRail = rail
-    }
-
-    /**
      * Stops D-pad focus from moving to the screens behind the player while it is maximized.
      */
     fun setBackgroundFocusable(focusable: Boolean) {
@@ -729,7 +693,6 @@ class MainActivity : AppCompatActivity() {
         val mode = if (focusable) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         binding.navHostFragment.descendantFocusability = mode
         binding.navBarContainer.descendantFocusability = mode
-        navRail?.descendantFocusability = mode
     }
 
     override fun onDestroy() {
@@ -955,13 +918,6 @@ class MainActivity : AppCompatActivity() {
                         gameName = intent.getStringExtra(KEY_TV_GAME_NAME),
                         title = intent.getStringExtra(KEY_TV_TITLE),
                     ))
-                }
-            }
-            INTENT_OPEN_DOWNLOADS_TAB -> {
-                navigationBar.selectedItemId = if (prefs.getBoolean(C.UI_SAVED_PAGER, true)) {
-                    R.id.savedPagerFragment
-                } else {
-                    R.id.savedMediaFragment
                 }
             }
             INTENT_OPEN_DOWNLOADED_VIDEO -> {
@@ -1220,91 +1176,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun initNavigation() {
         navController = (supportFragmentManager.findFragmentById(R.id.navHostFragment) as NavHostFragment).navController
-        val tabList = prefs.getString(C.UI_NAVIGATION_TAB_LIST, null).let { tabPref ->
-            val defaultTabs = C.DEFAULT_NAVIGATION_TAB_LIST.split(',')
-            if (tabPref != null) {
-                val list = tabPref.split(',').filter { item ->
-                    defaultTabs.find { it.first() == item.first() } != null
-                }.toMutableList()
-                defaultTabs.forEachIndexed { index, item ->
-                    if (list.find { it.first() == item.first() } == null) {
-                        list.add(index, item)
-                    }
-                }
-                list
-            } else defaultTabs
-        }
+        // Xtra TV: no navigation tabs; the app always opens on Following
         navController.setGraph(navController.navInflater.inflate(R.navigation.nav_graph).also {
-            val startOnFollowed = prefs.getString(C.UI_START_ON_FOLLOWED, "1")?.toIntOrNull() ?: 1
-            val isLoggedIn = !TwitchApiHelper.getGQLHeaders(this, true)[C.HEADER_TOKEN].isNullOrBlank() ||
-                    !TwitchApiHelper.getHelixHeaders(this)[C.HEADER_TOKEN].isNullOrBlank()
-            val defaultItem = tabList.find { it.split(':')[1] != "0" }?.split(':')[0] ?: "1"
-            when {
-                (isLoggedIn && startOnFollowed < 2) || (!isLoggedIn && startOnFollowed == 0) || defaultItem == "2" -> {
-                    if (prefs.getBoolean(C.UI_FOLLOW_PAGER, true)) {
-                        it.setStartDestination(R.id.followPagerFragment)
-                    } else {
-                        it.setStartDestination(R.id.followMediaFragment)
-                    }
-                }
-                defaultItem == "0" -> it.setStartDestination(R.id.rootGamesFragment)
-                defaultItem == "3" -> {
-                    if (prefs.getBoolean(C.UI_SAVED_PAGER, true)) {
-                        it.setStartDestination(R.id.savedPagerFragment)
-                    } else {
-                        it.setStartDestination(R.id.savedMediaFragment)
-                    }
-                }
+            if (prefs.getBoolean(C.UI_FOLLOW_PAGER, true)) {
+                it.setStartDestination(R.id.followPagerFragment)
+            } else {
+                it.setStartDestination(R.id.followMediaFragment)
             }
         }, null)
-        navigationBar.apply {
-            if (!prefs.getBoolean(C.UI_THEME_BOTTOM_NAV_COLOR, true) && prefs.getBoolean(C.UI_THEME_MATERIAL3, true)) {
-                setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface))
-            }
-            if (tabList.any { it.split(':')[2] != "0" }) {
-                tabList.forEach {
-                    val split = it.split(':')
-                    val key = split[0]
-                    val enabled = split[2] != "0"
-                    if (enabled) {
-                        when (key) {
-                            "0" -> menu.add(Menu.NONE, R.id.rootGamesFragment, Menu.NONE, R.string.games).setIcon(R.drawable.ic_games_black_24dp)
-                            "1" -> menu.add(Menu.NONE, R.id.rootTopFragment, Menu.NONE, R.string.popular).setIcon(R.drawable.ic_trending_up_black_24dp)
-                            "2" -> {
-                                if (prefs.getBoolean(C.UI_FOLLOW_PAGER, true)) {
-                                    menu.add(Menu.NONE, R.id.followPagerFragment, Menu.NONE, R.string.following).setIcon(R.drawable.ic_favorite_black_24dp)
-                                } else {
-                                    menu.add(Menu.NONE, R.id.followMediaFragment, Menu.NONE, R.string.following).setIcon(R.drawable.ic_favorite_black_24dp)
-                                }
-                            }
-                            "3" -> {
-                                if (prefs.getBoolean(C.UI_SAVED_PAGER, true)) {
-                                    menu.add(Menu.NONE, R.id.savedPagerFragment, Menu.NONE, R.string.saved).setIcon(R.drawable.ic_file_download_black_24dp)
-                                } else {
-                                    menu.add(Menu.NONE, R.id.savedMediaFragment, Menu.NONE, R.string.saved).setIcon(R.drawable.ic_file_download_black_24dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                binding.navBarContainer.visibility = View.GONE
-                navRail?.visibility = View.GONE
-            }
-            setupWithNavController(navController)
-            setOnItemSelectedListener {
-                NavigationUI.onNavDestinationSelected(it, navController)
-                return@setOnItemSelectedListener true
-            }
-            setOnItemReselectedListener {
-                if (!navController.popBackStack(it.itemId, false)) {
-                    val currentFragment = supportFragmentManager.findFragmentById(R.id.navHostFragment)?.childFragmentManager?.fragments?.getOrNull(0)
-                    if (currentFragment is Scrollable) {
-                        currentFragment.scrollToTop()
-                    }
-                }
-            }
-        }
+        binding.navBarContainer.visibility = View.GONE
     }
 
     @OptIn(UnstableApi::class)

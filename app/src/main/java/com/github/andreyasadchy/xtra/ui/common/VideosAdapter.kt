@@ -236,18 +236,8 @@ class VideosAdapter(
                     options.setOnClickListener { it ->
                         PopupMenu(context, it).apply {
                             inflate(R.menu.media_item)
-                            if (!item.id.isNullOrBlank()) {
-                                menu.findItem(R.id.bookmark).isVisible = true
-                                if (bookmarks?.find { it.videoId == item.id } != null) {
-                                    menu.findItem(R.id.bookmark).title = context.getString(R.string.remove_bookmark)
-                                } else {
-                                    menu.findItem(R.id.bookmark).title = context.getString(R.string.add_bookmark)
-                                }
-                            }
                             setOnMenuItemClickListener {
                                 when (it.itemId) {
-                                    R.id.download -> showDownloadDialog(item)
-                                    R.id.bookmark -> saveBookmark(item)
                                     R.id.share -> {
                                         context.startActivity(Intent.createChooser(Intent().apply {
                                             action = Intent.ACTION_SEND

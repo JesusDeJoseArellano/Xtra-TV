@@ -131,12 +131,6 @@
         app:singleLineTitle="false" />
 
     <Preference
-        android:key="download_settings"
-        android:title="@string/download_settings"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
-    <Preference
         android:key="check_updates"
         android:title="@string/check_updates"
         app:iconSpaceReserved="false"

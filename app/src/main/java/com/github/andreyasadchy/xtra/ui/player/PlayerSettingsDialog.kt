@@ -137,16 +137,6 @@ class PlayerSettingsDialog : BottomSheetDialogFragment() {
                 if (arguments.getBoolean(VOD_GAMES)) {
                     setVodGames()
                 }
-                if (requireContext().prefs().getBoolean(C.PLAYER_MENU_BOOKMARK, true)) {
-                    (parentFragment as? PlayerFragment)?.checkBookmark()
-                }
-            }
-            if (type != BasePlaybackService.OFFLINE_VIDEO && requireContext().prefs().getBoolean(C.PLAYER_MENU_DOWNLOAD, true)) {
-                menuDownload.visibility = View.VISIBLE
-                menuDownload.setOnClickListener {
-                    (parentFragment as? PlayerFragment)?.showDownloadDialog()
-                    dismiss()
-                }
             }
             if (requireContext().prefs().getBoolean(C.PLAYER_MENU_SHARE, true)) {
                 menuShare.visibility = View.VISIBLE

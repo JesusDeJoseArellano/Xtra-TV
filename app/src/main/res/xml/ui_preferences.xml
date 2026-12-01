@@ -38,31 +38,9 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
-    <ListPreference
-        android:defaultValue="1"
-        android:entries="@array/followedEntries"
-        android:entryValues="@array/miscValues"
-        android:key="ui_startonfollowed"
-        android:summary="%s"
-        android:title="@string/startonfollowed"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
-    <Preference
-        android:key="ui_navigation_tab_list_dialog"
-        android:title="@string/navigation_tabs"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
     <Preference
         android:key="ui_following_tabs_dialog"
         android:title="@string/following_tabs"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
-    <Preference
-        android:key="ui_saved_tabs_dialog"
-        android:title="@string/saved_tabs"
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
@@ -143,13 +121,6 @@
         android:defaultValue="true"
         android:key="ui_followpager"
         android:title="@string/use_followpager"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="ui_savedpager"
-        android:title="@string/use_savedpager"
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 

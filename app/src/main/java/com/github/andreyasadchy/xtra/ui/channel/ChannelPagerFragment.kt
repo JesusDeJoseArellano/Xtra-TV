@@ -297,24 +297,6 @@ class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, In
                         }, null))
                         true
                     }
-                    R.id.download -> {
-                        viewModel.stream.value?.let {
-                            DownloadDialog.newStreamInstance(
-                                id = it.id,
-                                channelId = it.channelId,
-                                channelLogin = it.channelLogin,
-                                channelName = it.channelName,
-                                channelImage = it.channelImage,
-                                gameId = it.gameId,
-                                gameSlug = it.gameSlug,
-                                gameName = it.gameName,
-                                title = it.title,
-                                thumbnail = it.thumbnail,
-                                createdAt = it.createdAt,
-                            ).show(childFragmentManager, null)
-                        }
-                        true
-                    }
                     else -> false
                 }
             }

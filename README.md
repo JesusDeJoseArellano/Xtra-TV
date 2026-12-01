@@ -10,7 +10,7 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 
 **Made for the TV remote**
 - Everything works with the D-pad, with clear highlights on the selected button or card, and cards that grow when selected
-- Side menu instead of the bottom tab bar
+- Opens straight to Following, with no tab bar (no Games, Popular or Saved tabs)
 - Player: OK or the arrows show the controls, left/right skip back and forward in videos, holding left/right scrubs, Back hides the controls and then shrinks the player
 - Shortcuts: Channel up/down switches between your followed channels that are live, Up toggles chat, Menu opens the player settings
 - The shrunken player can be selected and opened again with the remote
@@ -25,6 +25,8 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - When a stream opens, Xtra TV picks a Twitch player type that has no ads, which skips most pre-roll ads
 - During an ad break, it switches to an ad-free copy of the same stream and quality and stitches it in, so playback continues without restarting; if there is none, the ads are cut out
 - Not used together with a custom or stream proxy
+
+Downloading videos for offline viewing and bookmarks are removed.
 
 Xtra TV installs as a separate app (`io.github.jesusdejosearellano.xtratv`), so it can sit next to the official Xtra.
 

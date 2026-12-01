@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.TypedValue
+import android.view.FocusFinder
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
@@ -1045,13 +1046,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         audioOnly.isEnabled = false
                         audioOnly.setColorFilter(Color.GRAY)
                     }
-                    if (requireContext().prefs().getBoolean(C.PLAYER_DOWNLOAD, false)) {
-                        download.visibility = View.VISIBLE
-                        download.setOnClickListener {
-                            showController(force = true)
-                            showDownloadDialog()
-                        }
-                    }
                     val setting = requireContext().prefs().getString(C.UI_FOLLOW_BUTTON, "0")?.toIntOrNull() ?: 0
                     if (requireContext().prefs().getBoolean(C.PLAYER_FOLLOW, false) && (setting == 0 || setting == 1)) {
                         follow.visibility = View.VISIBLE
@@ -2051,9 +2045,27 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         if (event.action == KeyEvent.ACTION_DOWN) {
                             // Any key press keeps the controls on screen
                             showController(force = true)
-                            if (playerControls.root.findFocus() == null) {
+                            val current = playerControls.root.findFocus()
+                            if (current == null) {
                                 focusController()
                                 return true
+                            }
+                            // The seek bar uses left/right itself to scrub
+                            val scrubbing = current === playerControls.progressBar && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)
+                            if (direction != null && !scrubbing) {
+                                // Move between the player's own buttons first. Otherwise Android picks
+                                // the nearest view, which is often a chat message next to the top
+                                // row, so the bottom row could never be reached.
+                                val next = FocusFinder.getInstance().findNextFocus(playerControls.root as ViewGroup, current, direction)
+                                if (next != null) {
+                                    next.requestFocus(direction)
+                                    return true
+                                }
+                                if (direction == View.FOCUS_UP || direction == View.FOCUS_DOWN) {
+                                    // Nothing further up or down in the controls: stay put
+                                    return true
+                                }
+                                // Right from the right-most button goes on into chat
                             }
                         }
                         return false

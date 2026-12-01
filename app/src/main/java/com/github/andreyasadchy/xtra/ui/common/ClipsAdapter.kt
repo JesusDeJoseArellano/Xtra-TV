@@ -190,7 +190,6 @@ class ClipsAdapter(
                             inflate(R.menu.media_item)
                             setOnMenuItemClickListener {
                                 when (it.itemId) {
-                                    R.id.download -> showDownloadDialog(item)
                                     R.id.share -> {
                                         context.startActivity(Intent.createChooser(Intent().apply {
                                             action = Intent.ACTION_SEND
