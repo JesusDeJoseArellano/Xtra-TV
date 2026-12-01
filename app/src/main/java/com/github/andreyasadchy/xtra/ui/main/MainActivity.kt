@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.ui.main
 
 import android.app.ActivityOptions
 import android.app.PictureInPictureParams
+import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -22,6 +23,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.ext.SdkExtensions
+import android.speech.RecognizerIntent
 import android.text.format.Formatter
 import android.view.KeyEvent
 import android.view.Menu
@@ -35,6 +37,7 @@ import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.res.use
@@ -87,15 +90,19 @@ import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
 import com.github.andreyasadchy.xtra.ui.saved.SavedMediaFragment
 import com.github.andreyasadchy.xtra.ui.saved.SavedPagerFragment
 import com.github.andreyasadchy.xtra.ui.saved.downloads.DownloadsFragment
+import com.github.andreyasadchy.xtra.ui.search.SearchPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.applyTheme
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.chromium.net.CronetProvider
@@ -115,6 +122,16 @@ class MainActivity : AppCompatActivity() {
         const val INTENT_OPEN_PLAYER = "com.github.andreyasadchy.xtra.OPEN_PLAYER"
         const val INTENT_START_AUDIO_ONLY = "com.github.andreyasadchy.xtra.START_AUDIO_ONLY"
         const val INTENT_PLAY_PAUSE_PLAYER = "com.github.andreyasadchy.xtra.PLAY_PAUSE_PLAYER"
+        const val INTENT_TV_HOME_STREAM = "com.github.andreyasadchy.xtra.TV_HOME_STREAM"
+        const val KEY_TV_STREAM_ID = "tv_stream_id"
+        const val KEY_TV_CHANNEL_ID = "tv_channel_id"
+        const val KEY_TV_CHANNEL_LOGIN = "tv_channel_login"
+        const val KEY_TV_CHANNEL_NAME = "tv_channel_name"
+        const val KEY_TV_CHANNEL_IMAGE = "tv_channel_image"
+        const val KEY_TV_GAME_ID = "tv_game_id"
+        const val KEY_TV_GAME_SLUG = "tv_game_slug"
+        const val KEY_TV_GAME_NAME = "tv_game_name"
+        const val KEY_TV_TITLE = "tv_title"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -128,6 +145,11 @@ class MainActivity : AppCompatActivity() {
     var settingsResultLauncher: ActivityResultLauncher<Intent>? = null
     var loginResultLauncher: ActivityResultLauncher<Intent>? = null
     var logoutResultLauncher: ActivityResultLauncher<Intent>? = null
+    private var voiceSearchLauncher: ActivityResultLauncher<Intent>? = null
+    private val isTvDevice by lazy { isTv() }
+    private var navRail: NavigationRailView? = null
+    private val navigationBar: NavigationBarView
+        get() = navRail ?: binding.navBar
     private var updateDownloadDialogBinding: DialogUpdateDownloadBinding? = null
     private var updateDownloadDialog: AlertDialog? = null
 
@@ -184,6 +206,17 @@ class MainActivity : AppCompatActivity() {
         }
         logoutResultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             restartActivity()
+        }
+        voiceSearchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
+                    openSearch(it)
+                }
+            }
+        }
+        if (isTvDevice) {
+            setupTvNavigationRail()
+            TvHomeChannel.schedule(this)
         }
 
         var initialized = savedInstanceState != null
@@ -637,7 +670,55 @@ class MainActivity : AppCompatActivity() {
         if ((playerFragment as? PlayerFragment)?.handleKeyEvent(event) == true) {
             return true
         }
+        if (isTvDevice && event.keyCode == KeyEvent.KEYCODE_SEARCH) {
+            // Remote search / mic button: voice search
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                startVoiceSearch()
+            }
+            return true
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.search))
+        }
+        try {
+            voiceSearchLauncher?.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            openSearch(null)
+        }
+    }
+
+    private fun openSearch(query: String?) {
+        (playerFragment as? PlayerFragment)?.minimize()
+        navController.navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment(query))
+    }
+
+    /**
+     * Android TV: replace the bottom tab bar with a side menu, the standard TV layout.
+     */
+    private fun setupTvNavigationRail() {
+        val rail = NavigationRailView(this).apply {
+            id = R.id.navRail
+            labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+        }
+        binding.root.addView(rail, 0, ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.WRAP_CONTENT, 0).apply {
+            startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+            bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+        })
+        binding.navHostFragment.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            width = 0
+            leftToLeft = ConstraintLayout.LayoutParams.UNSET
+            rightToRight = ConstraintLayout.LayoutParams.UNSET
+            startToEnd = R.id.navRail
+            endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+        }
+        binding.navBarContainer.visibility = View.GONE
+        navRail = rail
     }
 
     /**
@@ -648,6 +729,7 @@ class MainActivity : AppCompatActivity() {
         val mode = if (focusable) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
         binding.navHostFragment.descendantFocusability = mode
         binding.navBarContainer.descendantFocusability = mode
+        navRail?.descendantFocusability = mode
     }
 
     override fun onDestroy() {
@@ -851,8 +933,32 @@ class MainActivity : AppCompatActivity() {
                     startStream(it)
                 }
             }
+            Intent.ACTION_SEARCH -> {
+                // "Search for ... on Xtra" from the TV / Google Assistant
+                intent.getStringExtra(SearchManager.QUERY)?.takeIf { it.isNotBlank() }?.let {
+                    openSearch(it)
+                }
+            }
+            INTENT_TV_HOME_STREAM -> {
+                // Stream picked from the Android TV home screen row
+                val channelId = intent.getStringExtra(KEY_TV_CHANNEL_ID)
+                val channelLogin = intent.getStringExtra(KEY_TV_CHANNEL_LOGIN)
+                if (!channelId.isNullOrBlank() || !channelLogin.isNullOrBlank()) {
+                    startStream(Stream(
+                        id = intent.getStringExtra(KEY_TV_STREAM_ID),
+                        channelId = channelId,
+                        channelLogin = channelLogin,
+                        channelName = intent.getStringExtra(KEY_TV_CHANNEL_NAME),
+                        channelImageURL = intent.getStringExtra(KEY_TV_CHANNEL_IMAGE),
+                        gameId = intent.getStringExtra(KEY_TV_GAME_ID),
+                        gameSlug = intent.getStringExtra(KEY_TV_GAME_SLUG),
+                        gameName = intent.getStringExtra(KEY_TV_GAME_NAME),
+                        title = intent.getStringExtra(KEY_TV_TITLE),
+                    ))
+                }
+            }
             INTENT_OPEN_DOWNLOADS_TAB -> {
-                binding.navBar.selectedItemId = if (prefs.getBoolean(C.UI_SAVED_PAGER, true)) {
+                navigationBar.selectedItemId = if (prefs.getBoolean(C.UI_SAVED_PAGER, true)) {
                     R.id.savedPagerFragment
                 } else {
                     R.id.savedMediaFragment
@@ -1151,7 +1257,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }, null)
-        binding.navBar.apply {
+        navigationBar.apply {
             if (!prefs.getBoolean(C.UI_THEME_BOTTOM_NAV_COLOR, true) && prefs.getBoolean(C.UI_THEME_MATERIAL3, true)) {
                 setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface))
             }
@@ -1183,6 +1289,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } else {
                 binding.navBarContainer.visibility = View.GONE
+                navRail?.visibility = View.GONE
             }
             setupWithNavController(navController)
             setOnItemSelectedListener {
@@ -1227,6 +1334,13 @@ class MainActivity : AppCompatActivity() {
                 if (resources.getBoolean(R.bool.isTablet)) {
                     putString(C.PORTRAIT_COLUMN_COUNT, "2")
                     putString(C.LANDSCAPE_COLUMN_COUNT, "3")
+                }
+                if (isTv()) {
+                    // Android TV: read-only chat (the player's chat input button can show it) and
+                    // larger chat text, emotes and badges for viewing from the couch
+                    putBoolean(C.KEY_CHAT_BAR_VISIBLE, false)
+                    putBoolean(C.PLAYER_CHAT_BAR_TOGGLE, true)
+                    putInt(C.CHAT_SIZE_MODIFIER, 125)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     putString(C.THEME, "4")

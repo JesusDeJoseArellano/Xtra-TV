@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android TV side menu, created in MainActivity -->
+    <item name="navRail" type="id" />
+</resources>

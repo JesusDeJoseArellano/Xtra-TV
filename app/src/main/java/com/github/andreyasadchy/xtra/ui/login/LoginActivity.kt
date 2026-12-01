@@ -5,7 +5,10 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
@@ -37,15 +40,23 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.applyTheme
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.regex.Pattern
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 class LoginActivity : AppCompatActivity() {
 
@@ -62,6 +73,7 @@ class LoginActivity : AppCompatActivity() {
     private var readHeaders = false
     private var readHeaders2 = false
     private var checkUrl = false
+    private var tvLoginJob: Job? = null
 
     private lateinit var binding: ActivityLoginBinding
 
@@ -313,13 +325,99 @@ class LoginActivity : AppCompatActivity() {
                     }
                 }
             }
-            if (apiSetting == 1) {
-                readHeaders = true
-                webView.loadUrl("https://www.twitch.tv/login")
-            } else {
-                checkUrl = true
-                webView.loadUrl(helixAuthUrl)
+            val loadWebLogin = {
+                if (apiSetting == 1) {
+                    readHeaders = true
+                    webView.loadUrl("https://www.twitch.tv/login")
+                } else {
+                    checkUrl = true
+                    webView.loadUrl(helixAuthUrl)
+                }
             }
+            if (isTv()) {
+                // Typing a password with a remote is painful: log in with a code instead
+                setupTvCodeLogin(networkLibrary) { loadWebLogin() }
+            } else {
+                loadWebLogin()
+            }
+        }
+    }
+
+    private fun setupTvCodeLogin(networkLibrary: String?, onUseBrowser: () -> Unit) {
+        with(binding) {
+            tvLoginLayout.visibility = View.VISIBLE
+            tvLoginBrowser.setOnClickListener {
+                tvLoginJob?.cancel()
+                tvLoginLayout.visibility = View.GONE
+                onUseBrowser()
+            }
+            tvLoginBrowser.requestFocus()
+            val gqlClientId = prefs().getString(C.GQL_CLIENT_ID2, "kd1unb4b3q4t58fwlpcbzcbnm76a8fp")
+            val qrSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 180f, resources.displayMetrics).toInt()
+            tvLoginJob = lifecycleScope.launch {
+                while (isActive) {
+                    tvLoginCode.text = getString(R.string.loading)
+                    tvLoginQr.setImageDrawable(null)
+                    val codeResponse = try {
+                        xtraModule.authRepository.getDeviceCode(networkLibrary, "client_id=${gqlClientId}&scopes=channel_read+chat%3Aread+user_blocks_edit+user_blocks_read+user_follows_edit+user_read")
+                    } catch (e: Exception) {
+                        null
+                    }
+                    val deviceCode = codeResponse?.deviceCode
+                    val userCode = codeResponse?.userCode
+                    if (deviceCode.isNullOrBlank() || userCode.isNullOrBlank()) {
+                        tvLoginCode.text = getString(R.string.connection_error)
+                        delay(10.seconds)
+                        continue
+                    }
+                    tvLoginCode.text = userCode
+                    val activateUrl = codeResponse.verificationUri?.takeIf { it.isNotBlank() } ?: "https://www.twitch.tv/activate?device-code=$userCode"
+                    createQrCode(activateUrl, qrSize)?.let { tvLoginQr.setImageBitmap(it) }
+                    var interval = (codeResponse.interval ?: 5).coerceAtLeast(1)
+                    val expiresAt = SystemClock.elapsedRealtime() + (codeResponse.expiresIn ?: 1800) * 1000L
+                    // Wait for the code to be approved on another device
+                    while (isActive) {
+                        delay(interval.seconds)
+                        if (SystemClock.elapsedRealtime() >= expiresAt) {
+                            break
+                        }
+                        val response = try {
+                            xtraModule.authRepository.getToken(networkLibrary, "client_id=${gqlClientId}&device_code=${deviceCode}&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
+                        } catch (e: Exception) {
+                            null
+                        } ?: continue
+                        val token = response.token
+                        if (!token.isNullOrBlank()) {
+                            if (validateGQLToken(networkLibrary, gqlClientId, token)) {
+                                this@LoginActivity.gqlClientId = gqlClientId
+                                gqlToken = token
+                                done()
+                                return@launch
+                            }
+                            break
+                        }
+                        when (response.message) {
+                            null, "authorization_pending" -> {}
+                            "slow_down" -> interval += 5
+                            else -> break // expired, denied or invalid: get a new code
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun createQrCode(text: String, size: Int): Bitmap? {
+        return try {
+            val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+            val width = matrix.width
+            val height = matrix.height
+            val pixels = IntArray(width * height) { i ->
+                if (matrix.get(i % width, i / width)) Color.BLACK else Color.WHITE
+            }
+            Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        } catch (e: Exception) {
+            null
         }
     }
 

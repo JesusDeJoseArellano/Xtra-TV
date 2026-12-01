@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Xtra</string>
     <string name="notification_downloads_channel_id" translatable="false">xtra_downloads_channel</string>
     <string name="notification_live_channel_id" translatable="false">xtra_live_channel</string>
@@ -598,4 +598,9 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title" tools:ignore="MissingTranslation">Log in to Twitch</string>
+    <string name="tv_login_instructions" tools:ignore="MissingTranslation">Scan the QR code with your phone, or go to twitch.tv/activate and enter this code:</string>
+    <string name="tv_login_browser" tools:ignore="MissingTranslation">Log in with the browser instead</string>
+    <string name="tv_home_channel_name" tools:ignore="MissingTranslation">Followed live</string>
+    <string name="tv_no_other_followed_streams" tools:ignore="MissingTranslation">No other followed channels are live</string>
 </resources>

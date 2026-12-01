@@ -63,6 +63,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentPlayerBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
+import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
@@ -73,6 +74,7 @@ import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
+import com.github.andreyasadchy.xtra.ui.main.TvFollowedStreams
 import com.github.andreyasadchy.xtra.ui.player.PlayerViewModel.Companion.PlayerViewModelFactory
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
@@ -130,6 +132,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var focusControllerOnShow = false
     private var focusTimeBarOnShow = false
     private var isTvDevice = false
+    private var switchingStream = false
     private var backgroundColor: Int? = null
     private var backgroundVisible = false
 
@@ -1932,6 +1935,39 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     /**
+     * TV remote channel up/down: switch to the next or previous live followed channel.
+     */
+    private fun switchFollowedStream(step: Int) {
+        if (switchingStream) return
+        switchingStream = true
+        val currentChannelId = playbackService?.channelId
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val context = context ?: return@launch
+                val cached = followedStreamsCache?.takeIf { SystemClock.elapsedRealtime() - it.first < 60_000 }?.second
+                val streams = cached ?: TvFollowedStreams.load(context).also {
+                    followedStreamsCache = SystemClock.elapsedRealtime() to it
+                }
+                val index = streams.indexOfFirst { it.channelId == currentChannelId }
+                val next = when {
+                    streams.isEmpty() -> null
+                    index == -1 -> if (step > 0) streams.first() else streams.last()
+                    streams.size == 1 -> null
+                    else -> streams[(index + step).mod(streams.size)]
+                }
+                if (next != null) {
+                    Toast.makeText(context, next.channelName ?: next.channelLogin, Toast.LENGTH_SHORT).show()
+                    (activity as? MainActivity)?.startStream(next)
+                } else {
+                    Toast.makeText(context, R.string.tv_no_other_followed_streams, Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                switchingStream = false
+            }
+        }
+    }
+
+    /**
      * Handles D-pad / TV remote keys while the player is maximized.
      * Returns true when the event was consumed.
      */
@@ -1946,6 +1982,27 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
                 KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
                 else -> null
+            }
+            // Remote shortcuts that work wherever focus is
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                    if (playbackService?.type != BasePlaybackService.STREAM) {
+                        return false
+                    }
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        switchFollowedStream(if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_MENU -> {
+                    if (!playerControls.menu.isVisible || activity?.currentFocus is EditText) {
+                        return false
+                    }
+                    if (event.action == KeyEvent.ACTION_UP) {
+                        playerControls.menu.performClick()
+                    }
+                    return true
+                }
             }
             val focused = activity?.currentFocus
             if (focused != null && chatLayout.isVisible && focused.isInside(chatLayout)) {
@@ -1973,6 +2030,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         return false
                     }
                     if (!controlsVisible) {
+                        // Up toggles chat while the controls are hidden
+                        if (direction == View.FOCUS_UP && !isPortrait && !requireContext().prefs().getBoolean(C.CHAT_DISABLE, false)) {
+                            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                                if (chatLayout.isVisible) hideChat() else showChat()
+                            }
+                            return true
+                        }
                         // Only react to the first press; holding the key then scrubs the
                         // focused seek bar instead of firing a seek for every repeat
                         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -2551,5 +2615,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         private const val REQUEST_CODE_AUDIO_ONLY = 2
         private const val REQUEST_CODE_PLAY_PAUSE = 3
         const val KEY_OFFLINE = "offline"
+
+        // Followed live channels for remote channel up/down, kept briefly across player instances
+        private var followedStreamsCache: Pair<Long, List<Stream>>? = null
     }
 }

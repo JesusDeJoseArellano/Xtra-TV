@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android TV: same cards as values/styles.xml, plus a grow-on-focus animation -->
+    <style name="Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="strokeColor">@color/card_focus_stroke</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="android:layout_margin">8dp</item>
+        <item name="android:stateListAnimator">@animator/tv_card_focus_anim</item>
+    </style>
+
+    <style name="CardAmoled" parent="Widget.Material3.CardView.Elevated">
+        <item name="strokeColor">@color/card_focus_stroke</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="materialThemeOverlay">@style/CardOverlayAmoled</item>
+        <item name="android:layout_margin">8dp</item>
+        <item name="android:stateListAnimator">@animator/tv_card_focus_anim</item>
+    </style>
+
+    <style name="CompactCard" parent="Widget.Material3.CardView.Elevated">
+        <item name="strokeColor">@color/card_focus_stroke</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:stateListAnimator">@animator/tv_card_focus_anim</item>
+    </style>
+
+    <style name="CompactCardAmoled" parent="Widget.Material3.CardView.Elevated">
+        <item name="strokeColor">@color/card_focus_stroke</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="materialThemeOverlay">@style/CardOverlayAmoled</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:stateListAnimator">@animator/tv_card_focus_anim</item>
+    </style>
+</resources>

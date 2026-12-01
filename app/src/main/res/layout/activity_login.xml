@@ -130,4 +130,66 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/openUrl" />
 
+    <!-- Android TV: log in by scanning a QR code or entering a code on another device -->
+    <LinearLayout
+        android:id="@+id/tvLoginLayout"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="?android:colorBackground"
+        android:clickable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/tv_login_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <ImageView
+            android:id="@+id/tvLoginQr"
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="16dp"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/tv_login_instructions"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+        <TextView
+            android:id="@+id/tvLoginCode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
+            android:letterSpacing="0.1"
+            android:text="@string/loading"
+            android:textSize="36sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/tvLoginBrowser"
+            style="?attr/elevatedButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:nextFocusLeft="@id/tvLoginBrowser"
+            android:nextFocusRight="@id/tvLoginBrowser"
+            android:nextFocusUp="@id/tvLoginBrowser"
+            android:nextFocusDown="@id/tvLoginBrowser"
+            android:text="@string/tv_login_browser" />
+
+    </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

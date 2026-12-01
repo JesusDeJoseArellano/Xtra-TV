@@ -68,6 +68,8 @@ dependencies {
     compileOnly("com.google.j2objc:j2objc-annotations:3.0.0") // OkHttpDataSource SettableFuture
     implementation("com.google.mlkit:language-id:17.0.6")
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.zxing:core:3.5.3") // QR code for TV login
+    implementation("androidx.tvprovider:tvprovider:1.1.0") // Android TV home screen row
 
     implementation(libs.material)
     implementation(libs.markwon.core)

@@ -49,6 +49,7 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
     private val binding get() = _binding!!
     private val viewModel: SearchPagerViewModel by viewModels { SearchPagerViewModelFactory }
     private var firstLaunch = true
+    private var pendingQuery: String? = null
 
     override val currentFragment: Fragment?
         get() = childFragmentManager.findFragmentByTag("f${binding.viewPager.currentItem}")
@@ -56,6 +57,10 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         firstLaunch = savedInstanceState == null
+        if (savedInstanceState == null) {
+            // Query from voice search or a search intent
+            pendingQuery = arguments?.getString("query")?.takeIf { it.isNotBlank() }
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -214,8 +219,10 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
                     else -> false
                 }
             }
-            searchView.requestFocus()
-            WindowCompat.getInsetsController(requireActivity().window, searchView).show(WindowInsetsCompat.Type.ime())
+            if (pendingQuery == null) {
+                searchView.requestFocus()
+                WindowCompat.getInsetsController(requireActivity().window, searchView).show(WindowInsetsCompat.Type.ime())
+            }
             ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 toolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -250,6 +257,10 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
                 return false
             }
         })
+        pendingQuery?.let {
+            pendingQuery = null
+            binding.searchView.setQuery(it, true)
+        }
     }
 
     fun setQuery(query: String?) {
