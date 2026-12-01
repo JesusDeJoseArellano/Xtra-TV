@@ -12,11 +12,16 @@ import java.io.ByteArrayOutputStream
 /**
  * Passes Twitch live playlists through [TwitchAdFilter]; everything else (video segments)
  * goes straight to [upstream]. If filtering fails, the original playlist is used.
+ *
+ * Works whether the stream comes straight from Twitch or through a custom proxy: the stream's
+ * own URL ([masterUrl]) and any .m3u8 are read, and a playlist listing variants is treated as
+ * the multivariant playlist.
  */
 @OptIn(UnstableApi::class)
 class AdFilterDataSource(
     private val upstream: DataSource,
     private val filter: TwitchAdFilter,
+    private val masterUrl: String?,
 ) : DataSource {
 
     private var data: ByteArray? = null
@@ -30,8 +35,7 @@ class AdFilterDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val kind = playlistKind(dataSpec.uri)
-        if (kind == NONE || dataSpec.position != 0L || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET) {
+        if (!isPlaylist(dataSpec.uri, masterUrl) || dataSpec.position != 0L || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET) {
             passThrough = true
             return upstream.open(dataSpec)
         }
@@ -47,7 +51,7 @@ class AdFilterDataSource(
         val url = dataSpec.uri.toString()
         val output = try {
             val text = String(bytes, Charsets.UTF_8)
-            if (kind == MULTIVARIANT) {
+            if (text.contains("#EXT-X-STREAM-INF")) {
                 filter.onMultivariantPlaylist(text, url)
                 bytes
             } else {
@@ -101,20 +105,15 @@ class AdFilterDataSource(
     class Factory(
         private val upstreamFactory: DataSource.Factory,
         private val filter: TwitchAdFilter,
+        private val masterUrl: String? = null,
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = AdFilterDataSource(upstreamFactory.createDataSource(), filter)
+        override fun createDataSource(): DataSource = AdFilterDataSource(upstreamFactory.createDataSource(), filter, masterUrl)
     }
 
     companion object {
-        private const val NONE = 0
-        private const val MULTIVARIANT = 1
-        private const val MEDIA = 2
-
-        private fun playlistKind(uri: Uri): Int {
-            val host = uri.host ?: return NONE
-            val path = uri.path ?: return NONE
-            if (!host.endsWith("ttvnw.net") || !path.endsWith(".m3u8")) return NONE
-            return if (host.startsWith("usher.")) MULTIVARIANT else MEDIA
+        private fun isPlaylist(uri: Uri, masterUrl: String?): Boolean {
+            if (masterUrl != null && uri.toString() == masterUrl) return true
+            return uri.path?.endsWith(".m3u8") == true
         }
     }
 }

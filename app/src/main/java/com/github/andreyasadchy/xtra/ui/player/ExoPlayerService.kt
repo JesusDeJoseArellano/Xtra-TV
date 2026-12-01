@@ -81,6 +81,7 @@ import com.github.andreyasadchy.xtra.util.NetworkUtils
 import com.github.andreyasadchy.xtra.util.NetworkUtils.executeAsync
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.prefs
+import com.github.andreyasadchy.xtra.util.tokenPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1202,7 +1203,7 @@ class ExoPlayerService : BasePlaybackService() {
                                     }
                                 }
                             ).let { factory ->
-                                adFilter?.let { AdFilterDataSource.Factory(factory, it) } ?: factory
+                                adFilter?.let { AdFilterDataSource.Factory(factory, it, url) } ?: factory
                             }
                         ).apply {
                             setPlaylistParserFactory(CustomHlsPlaylistParserFactory())
@@ -1236,10 +1237,11 @@ class ExoPlayerService : BasePlaybackService() {
 
     /**
      * Blocks Twitch ads by swapping in ad-free copies of the stream (see [TwitchAdFilter]).
-     * Not used together with a custom or stream proxy, which handle the stream themselves.
+     * Also runs on top of a custom proxy, which doesn't always keep ads out by itself.
+     * Not used with a stream proxy, which loads the stream's playlists through the proxy.
      */
     private fun isAdFilterEnabled(): Boolean {
-        return prefs().getBoolean(C.PLAYER_AD_FILTER, true) && !useCustomProxy && !useStreamProxy
+        return prefs().getBoolean(C.PLAYER_AD_FILTER, true) && !useStreamProxy
     }
 
     private fun createAdFilter(channelLogin: String): TwitchAdFilter {
@@ -1267,13 +1269,32 @@ class ExoPlayerService : BasePlaybackService() {
         )
     }
 
-    /** The stream's playlist URL for another platform and player type, or null on failure. */
+    /**
+     * The stream's playlist URL for another platform and player type, or null on failure.
+     * Like vaft, the access token is requested the way Twitch's website does: with the web
+     * client ID (and the web login, if there is one) and a new random device ID. If that fails,
+     * the app's own GQL headers are used.
+     */
     private suspend fun loadStreamPlaylistUrlFor(channelLogin: String, platform: String, playerType: String): String? {
+        val includeToken = prefs().getBoolean(C.TOKEN_INCLUDE_TOKEN_STREAM, true)
+        val webHeaders = buildMap {
+            put(C.HEADER_CLIENT_ID, prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID)
+            if (includeToken) {
+                tokenPrefs().getString(C.GQL_TOKEN_WEB, null)?.takeIf { it.isNotBlank() }?.let {
+                    put(C.HEADER_TOKEN, TwitchApiHelper.addTokenPrefixGQL(it))
+                }
+            }
+        }
+        return loadStreamPlaylistUrlWith(webHeaders, channelLogin, platform, playerType)
+            ?: loadStreamPlaylistUrlWith(TwitchApiHelper.getGQLHeaders(this, includeToken), channelLogin, platform, playerType)
+    }
+
+    private suspend fun loadStreamPlaylistUrlWith(gqlHeaders: Map<String, String>, channelLogin: String, platform: String, playerType: String): String? {
         return try {
             xtraModule.playerRepository.loadStreamPlaylistUrl(
                 context = this,
                 networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                gqlHeaders = TwitchApiHelper.getGQLHeaders(this, prefs().getBoolean(C.TOKEN_INCLUDE_TOKEN_STREAM, true)),
+                gqlHeaders = gqlHeaders,
                 channelLogin = channelLogin,
                 platform = platform,
                 playerType = playerType,
@@ -1285,7 +1306,7 @@ class ExoPlayerService : BasePlaybackService() {
                 proxyPassword = null,
                 proxyTimeout = null,
                 enableIntegrity = false
-            )
+            ).takeIf { it.toUri().getQueryParameter("token") != null } // no token: the request failed
         } catch (e: Exception) {
             null
         }
@@ -1293,7 +1314,8 @@ class ExoPlayerService : BasePlaybackService() {
 
     /**
      * Starts the stream with a player type that has no ads right now (which skips most
-     * pre-roll ads): the configured one first, then embed and popout. Returns, if every
+     * pre-roll ads). Like vaft, "popout" is used instead of the default "site" player type,
+     * since it gets fewer ads; then the configured one and embed are tried. Returns, if every
      * one has ads, the first one that works (ads are then filtered while playing).
      */
     private suspend fun getAdFreeStreamPlaylistUrl(channelLogin: String): String? = withContext(Dispatchers.IO) {
@@ -1309,10 +1331,15 @@ class ExoPlayerService : BasePlaybackService() {
         }
         val configured = (prefs().getString(C.TOKEN_PLATFORM, "web")?.takeIf { it.isNotBlank() } ?: "web") to
                 (prefs().getString(C.TOKEN_PLAYER_TYPE, "site")?.takeIf { it.isNotBlank() } ?: "site")
-        val attempts = listOf(configured, "web" to "embed", "web" to "popout").distinct()
+        val popout = "web" to "popout"
+        val attempts = if (configured == ("web" to "site")) {
+            listOf(popout, configured, "web" to "embed")
+        } else {
+            listOf(configured, popout, "web" to "embed")
+        }.distinct()
         var firstWorking: String? = null
-        for ((index, attempt) in attempts.withIndex()) {
-            val url = if (index == 0) {
+        for (attempt in attempts) {
+            val url = if (attempt == configured) {
                 getStreamPlaylistUrl(channelLogin)
             } else {
                 loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
@@ -2907,6 +2934,7 @@ class ExoPlayerService : BasePlaybackService() {
         const val MEDIA_PLAYLIST_REGEX = "^(?:[a-z0-9-]+\\.playlist\\.(?:live-video|ttvnw)\\.net|video-weaver\\.[a-z0-9-]+\\.hls\\.ttvnw\\.net)$"
 
         private const val NOTIFICATION_ID = 1001
+        private const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 
         private const val REQUEST_CODE_RESUME = 0
