@@ -14,9 +14,8 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - Big, easy-to-hit tabs (Live, Channels...): OK on a tab jumps into its list, and Back from a list jumps up to the tabs
 - The Live list refreshes by itself every minute and when you come back to it
 - No picture-in-picture: leaving the app stops the floating video window from appearing
-- Player: OK or the arrows show the controls, left/right skip back and forward in videos, holding left/right scrubs, Back hides the controls and then shrinks the player
+- Player: OK or the arrows show the controls, left/right skip back and forward in videos, holding left/right scrubs, Back hides the controls and then closes the player (no small player in the corner)
 - Shortcuts: Channel up/down switches between your followed channels that are live, Up toggles chat, Menu opens the player settings
-- The shrunken player can be selected and opened again with the remote
 
 **Easier on a TV**
 - Log in by scanning a QR code with your phone, or by entering a short code at twitch.tv/activate (no typing a password with the remote)

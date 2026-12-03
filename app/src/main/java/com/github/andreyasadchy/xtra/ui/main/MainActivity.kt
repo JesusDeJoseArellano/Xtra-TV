@@ -95,6 +95,7 @@ import com.github.andreyasadchy.xtra.util.handleTvTabKey
 import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.chromium.net.CronetProvider
@@ -130,6 +131,7 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModelFactory }
     private lateinit var navController: NavController
     var playerFragment: Fragment? = null
+    private var focusBeforePlayer: WeakReference<View>? = null
         private set
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pipActionReceiver: BroadcastReceiver? = null
@@ -530,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                 viewModel.user.collectLatest { user ->
                     if (user != null) {
                         if (!user.id.isNullOrBlank() || !user.login.isNullOrBlank()) {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 ChannelPagerFragmentDirections.actionGlobalChannelPagerFragment(
                                     channelId = user.id,
@@ -552,7 +554,7 @@ class MainActivity : AppCompatActivity() {
                         val game = pair.first
                         val tag = pair.second
                         if (game != null) {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 if (prefs.getBoolean(C.UI_GAME_PAGER, true)) {
                                     GamePagerFragmentDirections.actionGlobalGamePagerFragment(
@@ -582,7 +584,7 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.tag.collectLatest { tag ->
                     if (tag != null) {
-                        (playerFragment as? PlayerFragment)?.minimize()
+                        (playerFragment as? PlayerFragment)?.exitPlayer()
                         navController.navigate(
                             GamesFragmentDirections.actionGlobalGamesFragment(
                                 tags = arrayOf(tag)
@@ -688,7 +690,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSearch(query: String?) {
-        (playerFragment as? PlayerFragment)?.minimize()
+        (playerFragment as? PlayerFragment)?.exitPlayer()
         navController.navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment(query))
     }
 
@@ -804,7 +806,7 @@ class MainActivity : AppCompatActivity() {
                         url.contains("twitch.tv/directory/all/tags/") -> {
                             val tag = url.substringAfter("twitch.tv/directory/all/tags/").takeIf { it.isNotBlank() }?.let { it.substringBefore("?", it.substringBefore("/")) }
                             if (!tag.isNullOrBlank()) {
-                                (playerFragment as? PlayerFragment)?.minimize()
+                                (playerFragment as? PlayerFragment)?.exitPlayer()
                                 navController.navigate(
                                     TopStreamsFragmentDirections.actionGlobalTopFragment(
                                         tags = arrayOf(Uri.decode(tag))
@@ -813,7 +815,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         url.contains("twitch.tv/directory/all") -> {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 TopStreamsFragmentDirections.actionGlobalTopFragment()
                             )
@@ -830,7 +832,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         url.contains("twitch.tv/directory") -> {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 GamesFragmentDirections.actionGlobalGamesFragment()
                             )
@@ -838,7 +840,7 @@ class MainActivity : AppCompatActivity() {
                         url.contains("twitch.tv/team/") -> {
                             val teamName = url.substringAfter("twitch.tv/team/").takeIf { it.isNotBlank() }?.let { it.substringBefore("?", it.substringBefore("/")) }
                             if (!teamName.isNullOrBlank()) {
-                                (playerFragment as? PlayerFragment)?.minimize()
+                                (playerFragment as? PlayerFragment)?.exitPlayer()
                                 navController.navigate(
                                     TeamFragmentDirections.actionGlobalTeamFragment(
                                         teamName = Uri.decode(teamName)
@@ -1066,6 +1068,10 @@ class MainActivity : AppCompatActivity() {
 //Player methods
 
     private fun startPlayer(fragment: Fragment) {
+        if (playerFragment == null) {
+            // Remember where the remote was, to go back there when the player closes
+            focusBeforePlayer = currentFocus?.let { WeakReference(it) }
+        }
         playerFragment = fragment
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
@@ -1079,6 +1085,16 @@ class MainActivity : AppCompatActivity() {
             .commit()
         playerFragment = null
         viewModel.isPlayerOpened = false
+        if (isTvDevice) {
+            setBackgroundFocusable(true)
+            val previous = focusBeforePlayer?.get()
+            focusBeforePlayer = null
+            binding.root.post {
+                if (previous != null && previous.isAttachedToWindow && previous.isShown) {
+                    previous.requestFocus()
+                }
+            }
+        }
         viewModel.sleepTimer?.cancel()
         viewModel.sleepTimerEndTime = 0L
     }

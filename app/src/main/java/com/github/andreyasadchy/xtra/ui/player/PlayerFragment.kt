@@ -142,12 +142,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     return
                 }
                 if (useController && controllerHideOnTouch && binding.playerControls.root.isVisible) {
-                    // TV remote: first Back hides the controls, second Back minimizes the player
+                    // TV remote: first Back hides the controls, second Back closes the player
                     hideController()
                     return
                 }
             }
-            minimize()
+            exitPlayer()
         }
     }
 
@@ -2194,6 +2194,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     override fun onStop() {
         super.onStop()
         binding.playerControls.root.removeCallbacks(controllerHideAction)
+    }
+
+    /**
+     * Xtra TV has no small player in the corner: leaving the player stops it and closes it.
+     */
+    fun exitPlayer() {
+        if (_binding == null) return
+        minimize()
+        close()
+        (activity as? MainActivity)?.closePlayer()
     }
 
     fun minimize() {
