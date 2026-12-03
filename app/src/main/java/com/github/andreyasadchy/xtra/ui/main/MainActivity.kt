@@ -1,7 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.main
 
 import android.app.ActivityOptions
-import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
@@ -730,22 +729,6 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true) &&
-            (playerFragment as? PlayerFragment)?.canEnterPictureInPicture() == true
-        ) {
-            try {
-                enterPictureInPictureMode(PictureInPictureParams.Builder().build())
-            } catch (e: IllegalStateException) {
-                //device doesn't support PIP
-            }
-        }
-    }
-
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
             Intent.ACTION_VIEW -> {
@@ -1087,12 +1070,6 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
         viewModel.isPlayerOpened = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)
-        ) {
-            setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(true).build())
-        }
     }
 
     fun closePlayer() {
@@ -1102,9 +1079,6 @@ class MainActivity : AppCompatActivity() {
             .commit()
         playerFragment = null
         viewModel.isPlayerOpened = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
-        }
         viewModel.sleepTimer?.cancel()
         viewModel.sleepTimerEndTime = 0L
     }
@@ -1116,10 +1090,6 @@ class MainActivity : AppCompatActivity() {
                 if (prefs.getString(C.PLAYER, C.EXOPLAYER) != C.MEDIA_PLAYER) {
                     viewModel.getPlaybackStates()
                 }
-            }
-        } else {
-            if (viewModel.isPlayerOpened && (playerFragment as? PlayerFragment)?.secondViewIsHidden() == true && prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)) {
-                (playerFragment as? PlayerFragment)?.maximize()
             }
         }
     }

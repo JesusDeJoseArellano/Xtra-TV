@@ -1,10 +1,12 @@
 package com.github.andreyasadchy.xtra.util
 
 import android.graphics.Rect
+import android.util.TypedValue
 import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -16,7 +18,10 @@ import com.google.android.material.tabs.TabLayout
  * D-pad (Android TV remote) support for a TabLayout + ViewPager2 screen.
  *
  * - Each tab can take focus, shows a focus ring and opens its page when focused.
+ * - Tabs are taller with larger text, so they are easy to see and land on from the couch.
+ * - OK on a tab opens it and moves focus into its list.
  * - Up from the top row of the list moves focus to the tab bar (or the sort bar under it).
+ * - Back from anywhere in a list jumps straight to the tab bar; Back again goes back as usual.
  * - Down from the tab bar moves focus into the page that is showing.
  *
  * Key handling is done by [handleTvTabKey], called from MainActivity.dispatchKeyEvent.
@@ -26,6 +31,12 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
     if (!context.isTv()) return
     viewPager.setTag(R.id.tv_tab_layout, this)
     (parent as? View)?.setTag(R.id.tv_tab_pager, viewPager)
+    // Bigger tab bar, easier to aim at with the remote
+    val density = resources.displayMetrics.density
+    layoutParams?.let {
+        it.height = (TV_TAB_HEIGHT_DP * density).toInt()
+        layoutParams = it
+    }
     val strip = getChildAt(0) as? ViewGroup ?: return
     for (i in 0 until strip.childCount) {
         configureTvTabView(strip.getChildAt(i))
@@ -40,9 +51,14 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
     })
 }
 
+private const val TV_TAB_HEIGHT_DP = 64
+private const val TV_TAB_TEXT_SP = 20f
+
 private fun TabLayout.configureTvTabView(tabView: View) {
     tabView.isFocusable = true
     tabView.foreground = ContextCompat.getDrawable(context, R.drawable.tv_tab_focus)
+    tabView.enlargeTabText()
+    tabView.post { tabView.enlargeTabText() }
     tabView.setOnFocusChangeListener { view, hasFocus ->
         if (hasFocus) {
             (0 until tabCount).firstOrNull { getTabAt(it)?.view === view }?.let { index ->
@@ -54,16 +70,73 @@ private fun TabLayout.configureTvTabView(tabView: View) {
     }
 }
 
+private fun View.enlargeTabText() {
+    when (this) {
+        is TextView -> setTextSize(TypedValue.COMPLEX_UNIT_SP, TV_TAB_TEXT_SP)
+        is ViewGroup -> for (i in 0 until childCount) getChildAt(i).enlargeTabText()
+    }
+}
+
 /**
  * Returns true if the key was used to move focus between a tab bar and its pages.
  */
 fun handleTvTabKey(focused: View, event: KeyEvent): Boolean {
-    if (event.action != KeyEvent.ACTION_DOWN) return false
     return when (event.keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> moveUpToTabs(focused)
-        KeyEvent.KEYCODE_DPAD_DOWN -> moveDownToPage(focused)
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> openFocusedTab(focused, event)
+        KeyEvent.KEYCODE_BACK -> backToTabs(focused, event)
+        KeyEvent.KEYCODE_DPAD_UP -> event.action == KeyEvent.ACTION_DOWN && moveUpToTabs(focused)
+        KeyEvent.KEYCODE_DPAD_DOWN -> event.action == KeyEvent.ACTION_DOWN && moveDownToPage(focused)
         else -> false
     }
+}
+
+/**
+ * OK on a tab: open that tab and move focus into its list.
+ * Done on key up (and key down is swallowed) so the press never reaches the card that gets focus.
+ */
+private fun openFocusedTab(focused: View, event: KeyEvent): Boolean {
+    val tabLayout = focused.parent?.parent as? TabLayout ?: return false
+    val viewPager = (tabLayout.parent as? View)?.getTag(R.id.tv_tab_pager) as? ViewPager2 ?: return false
+    val index = (0 until tabLayout.tabCount).firstOrNull { tabLayout.getTabAt(it)?.view === focused } ?: return false
+    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+        if (tabLayout.selectedTabPosition != index) {
+            tabLayout.getTabAt(index)?.select()
+        }
+        // The page may still be loading; try now and again once it is laid out
+        if (!focusPage(viewPager)) {
+            viewPager.post { focusPage(viewPager) }
+        }
+    }
+    return true
+}
+
+/**
+ * Back while in a list under a tab bar: jump to the selected tab instead of leaving the screen.
+ * Done on key up (and key down is swallowed), like the system Back.
+ */
+private fun backToTabs(focused: View, event: KeyEvent): Boolean {
+    var parent = focused.parent
+    while (parent is View) {
+        if (parent is ViewPager2) {
+            val tabLayout = parent.getTag(R.id.tv_tab_layout) as? TabLayout ?: return false
+            if (tabLayout.visibility != View.VISIBLE || !tabLayout.isAttachedToWindow) return false
+            val selectedTab = tabLayout.getTabAt(tabLayout.selectedTabPosition)?.view ?: return false
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                findAppBar(tabLayout)?.setExpanded(true, true)
+                selectedTab.requestFocus()
+            }
+            return true
+        }
+        parent = parent.parent
+    }
+    return false
+}
+
+private fun focusPage(viewPager: ViewPager2): Boolean {
+    val pages = viewPager.getChildAt(0) as? RecyclerView ?: return false
+    val page = pages.layoutManager?.findViewByPosition(viewPager.currentItem) as? ViewGroup ?: return false
+    val target = FocusFinder.getInstance().findNextFocus(page, null, View.FOCUS_DOWN) ?: return false
+    return target.requestFocus()
 }
 
 private fun moveUpToTabs(focused: View): Boolean {
@@ -113,10 +186,7 @@ private fun moveDownToPage(focused: View): Boolean {
     FocusFinder.getInstance().findNextFocus(area, focused, View.FOCUS_DOWN)?.let {
         return it.requestFocus()
     }
-    val pages = viewPager.getChildAt(0) as? RecyclerView ?: return false
-    val page = pages.layoutManager?.findViewByPosition(viewPager.currentItem) as? ViewGroup ?: return false
-    val target = FocusFinder.getInstance().findNextFocus(page, null, View.FOCUS_DOWN) ?: return false
-    return target.requestFocus()
+    return focusPage(viewPager)
 }
 
 private fun findInAreaFromView(area: ViewGroup, focused: View, direction: Int): View? {

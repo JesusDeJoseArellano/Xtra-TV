@@ -11,6 +11,9 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 **Made for the TV remote**
 - Everything works with the D-pad, with clear highlights on the selected button or card, and cards that grow when selected
 - Opens straight to Following, with no tab bar (no Games, Popular or Saved tabs)
+- Big, easy-to-hit tabs (Live, Channels...): OK on a tab jumps into its list, and Back from a list jumps up to the tabs
+- The Live list refreshes by itself every minute and when you come back to it
+- No picture-in-picture: leaving the app stops the floating video window from appearing
 - Player: OK or the arrows show the controls, left/right skip back and forward in videos, holding left/right scrubs, Back hides the controls and then shrinks the player
 - Shortcuts: Channel up/down switches between your followed channels that are live, Up toggles chat, Menu opens the player settings
 - The shrunken player can be selected and opened again with the remote
