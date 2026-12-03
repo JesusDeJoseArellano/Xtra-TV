@@ -1,7 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.main
 
 import android.app.ActivityOptions
-import android.app.PictureInPictureParams
 import android.app.SearchManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
@@ -96,6 +95,7 @@ import com.github.andreyasadchy.xtra.util.handleTvTabKey
 import com.github.andreyasadchy.xtra.util.isTv
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.chromium.net.CronetProvider
@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModelFactory }
     private lateinit var navController: NavController
     var playerFragment: Fragment? = null
+    private var focusBeforePlayer: WeakReference<View>? = null
         private set
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pipActionReceiver: BroadcastReceiver? = null
@@ -531,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                 viewModel.user.collectLatest { user ->
                     if (user != null) {
                         if (!user.id.isNullOrBlank() || !user.login.isNullOrBlank()) {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 ChannelPagerFragmentDirections.actionGlobalChannelPagerFragment(
                                     channelId = user.id,
@@ -553,7 +554,7 @@ class MainActivity : AppCompatActivity() {
                         val game = pair.first
                         val tag = pair.second
                         if (game != null) {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 if (prefs.getBoolean(C.UI_GAME_PAGER, true)) {
                                     GamePagerFragmentDirections.actionGlobalGamePagerFragment(
@@ -583,7 +584,7 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.tag.collectLatest { tag ->
                     if (tag != null) {
-                        (playerFragment as? PlayerFragment)?.minimize()
+                        (playerFragment as? PlayerFragment)?.exitPlayer()
                         navController.navigate(
                             GamesFragmentDirections.actionGlobalGamesFragment(
                                 tags = arrayOf(tag)
@@ -689,7 +690,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSearch(query: String?) {
-        (playerFragment as? PlayerFragment)?.minimize()
+        (playerFragment as? PlayerFragment)?.exitPlayer()
         navController.navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment(query))
     }
 
@@ -728,22 +729,6 @@ class MainActivity : AppCompatActivity() {
             },
             ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()
         )
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true) &&
-            (playerFragment as? PlayerFragment)?.canEnterPictureInPicture() == true
-        ) {
-            try {
-                enterPictureInPictureMode(PictureInPictureParams.Builder().build())
-            } catch (e: IllegalStateException) {
-                //device doesn't support PIP
-            }
-        }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -821,7 +806,7 @@ class MainActivity : AppCompatActivity() {
                         url.contains("twitch.tv/directory/all/tags/") -> {
                             val tag = url.substringAfter("twitch.tv/directory/all/tags/").takeIf { it.isNotBlank() }?.let { it.substringBefore("?", it.substringBefore("/")) }
                             if (!tag.isNullOrBlank()) {
-                                (playerFragment as? PlayerFragment)?.minimize()
+                                (playerFragment as? PlayerFragment)?.exitPlayer()
                                 navController.navigate(
                                     TopStreamsFragmentDirections.actionGlobalTopFragment(
                                         tags = arrayOf(Uri.decode(tag))
@@ -830,7 +815,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         url.contains("twitch.tv/directory/all") -> {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 TopStreamsFragmentDirections.actionGlobalTopFragment()
                             )
@@ -847,7 +832,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         url.contains("twitch.tv/directory") -> {
-                            (playerFragment as? PlayerFragment)?.minimize()
+                            (playerFragment as? PlayerFragment)?.exitPlayer()
                             navController.navigate(
                                 GamesFragmentDirections.actionGlobalGamesFragment()
                             )
@@ -855,7 +840,7 @@ class MainActivity : AppCompatActivity() {
                         url.contains("twitch.tv/team/") -> {
                             val teamName = url.substringAfter("twitch.tv/team/").takeIf { it.isNotBlank() }?.let { it.substringBefore("?", it.substringBefore("/")) }
                             if (!teamName.isNullOrBlank()) {
-                                (playerFragment as? PlayerFragment)?.minimize()
+                                (playerFragment as? PlayerFragment)?.exitPlayer()
                                 navController.navigate(
                                     TeamFragmentDirections.actionGlobalTeamFragment(
                                         teamName = Uri.decode(teamName)
@@ -1083,16 +1068,14 @@ class MainActivity : AppCompatActivity() {
 //Player methods
 
     private fun startPlayer(fragment: Fragment) {
+        if (playerFragment == null) {
+            // Remember where the remote was, to go back there when the player closes
+            focusBeforePlayer = currentFocus?.let { WeakReference(it) }
+        }
         playerFragment = fragment
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
         viewModel.isPlayerOpened = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)
-        ) {
-            setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(true).build())
-        }
     }
 
     fun closePlayer() {
@@ -1102,8 +1085,15 @@ class MainActivity : AppCompatActivity() {
             .commit()
         playerFragment = null
         viewModel.isPlayerOpened = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
+        if (isTvDevice) {
+            setBackgroundFocusable(true)
+            val previous = focusBeforePlayer?.get()
+            focusBeforePlayer = null
+            binding.root.post {
+                if (previous != null && previous.isAttachedToWindow && previous.isShown) {
+                    previous.requestFocus()
+                }
+            }
         }
         viewModel.sleepTimer?.cancel()
         viewModel.sleepTimerEndTime = 0L
@@ -1116,10 +1106,6 @@ class MainActivity : AppCompatActivity() {
                 if (prefs.getString(C.PLAYER, C.EXOPLAYER) != C.MEDIA_PLAYER) {
                     viewModel.getPlaybackStates()
                 }
-            }
-        } else {
-            if (viewModel.isPlayerOpened && (playerFragment as? PlayerFragment)?.secondViewIsHidden() == true && prefs.getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)) {
-                (playerFragment as? PlayerFragment)?.maximize()
             }
         }
     }

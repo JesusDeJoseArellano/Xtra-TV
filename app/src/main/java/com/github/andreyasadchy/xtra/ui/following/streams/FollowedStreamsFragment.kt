@@ -1,6 +1,7 @@
 package com.github.andreyasadchy.xtra.ui.following.streams
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -14,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.paging.LoadState
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
@@ -27,10 +29,20 @@ import com.github.andreyasadchy.xtra.ui.following.streams.FollowedStreamsViewMod
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class FollowedStreamsFragment : PagedListFragment(), Scrollable {
+
+    private companion object {
+        const val AUTO_REFRESH_MS = 60_000L
+        const val RETURN_REFRESH_MS = 15_000L
+    }
+
+    private var lastRefreshTime = 0L
+    private var isLoading = false
 
     private var _binding: CommonRecyclerViewLayoutBinding? = null
     private val binding get() = _binding!!
@@ -80,6 +92,31 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
             }
         }
         initializeAdapter(binding, pagingAdapter, enableScrollTopButton = false)
+        pagingAdapter.addLoadStateListener { isLoading = it.refresh is LoadState.Loading }
+        lastRefreshTime = SystemClock.elapsedRealtime()
+        // Keep the Live list up to date without having to refresh it by hand
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Coming back to the list (from a stream, another screen or another app)
+                if (SystemClock.elapsedRealtime() - lastRefreshTime >= RETURN_REFRESH_MS) {
+                    autoRefresh(force = true)
+                }
+                while (isActive) {
+                    delay(AUTO_REFRESH_MS)
+                    autoRefresh(force = false)
+                }
+            }
+        }
+    }
+
+    private fun autoRefresh(force: Boolean) {
+        val binding = _binding ?: return
+        if (isLoading) return
+        // Don't pull the list out from under someone who is scrolled down browsing it with the remote;
+        // it refreshes on the next tick once they're back at the top or elsewhere
+        if (!force && binding.recyclerView.hasFocus() && binding.recyclerView.canScrollVertically(-1)) return
+        lastRefreshTime = SystemClock.elapsedRealtime()
+        pagingAdapter.refresh()
     }
 
     override fun scrollToTop() {
@@ -93,6 +130,7 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
     override fun onIntegrityTokenLoaded(callback: String?) {
         when (callback) {
             "refresh" -> {
+                lastRefreshTime = SystemClock.elapsedRealtime()
                 pagingAdapter.refresh()
             }
         }

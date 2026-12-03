@@ -1058,7 +1058,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                 channelImage = channelImage
             )
         )
-        (parentFragment as? PlayerFragment)?.minimize()
+        (parentFragment as? PlayerFragment)?.exitPlayer()
     }
 
     override fun onTranslateMessageClicked(chatMessage: ChatMessage, languageTag: String?) {

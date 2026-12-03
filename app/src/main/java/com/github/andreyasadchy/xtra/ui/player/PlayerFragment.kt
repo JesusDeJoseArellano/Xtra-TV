@@ -3,16 +3,12 @@ package com.github.andreyasadchy.xtra.ui.player
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
-import android.app.PendingIntent
-import android.app.PictureInPictureParams
-import android.app.RemoteAction
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -38,7 +34,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.trackPipAnimationHintView
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -147,12 +142,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     return
                 }
                 if (useController && controllerHideOnTouch && binding.playerControls.root.isVisible) {
-                    // TV remote: first Back hides the controls, second Back minimizes the player
+                    // TV remote: first Back hides the controls, second Back closes the player
                     hideController()
                     return
                 }
             }
-            minimize()
+            exitPlayer()
         }
     }
 
@@ -262,13 +257,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 }
                 chatLayout.updatePadding(bottom = insets.bottom)
                 WindowInsetsCompat.CONSUMED
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        requireActivity().trackPipAnimationHintView(playerLayout)
-                    }
-                }
             }
             if (requireContext().prefs().getBoolean(C.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false)) {
                 view.keepScreenOn = true
@@ -1729,22 +1717,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     playerControls.root.postDelayed(controllerHideAction, 3000)
                 }
                 controllerHideOnTouch = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-                    requireContext().prefs().getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)
-                ) {
-                    requireActivity().setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(true).build())
-                }
             } else {
                 controllerHideOnTouch = false
                 showController(force = true)
                 updateProgress()
                 requireView().keepScreenOn = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-                ) {
-                    requireActivity().setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
-                }
             }
         }
     }
@@ -2128,55 +2105,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         return quality?.name != VideoQuality.AUDIO_ONLY_QUALITY &&  quality?.name != VideoQuality.CHAT_ONLY_QUALITY
     }
 
-    protected fun setPipActions(playing: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
-            requireContext().prefs().getBoolean(C.PLAYER_PICTURE_IN_PICTURE, true)
-        ) {
-            requireActivity().setPictureInPictureParams(
-                PictureInPictureParams.Builder().apply {
-                    setActions(listOf(
-                        RemoteAction(
-                            Icon.createWithResource(requireContext(), R.drawable.baseline_audiotrack_black_24),
-                            getString(R.string.audio_only),
-                            getString(R.string.audio_only),
-                            PendingIntent.getBroadcast(
-                                requireContext(),
-                                REQUEST_CODE_AUDIO_ONLY,
-                                Intent(MainActivity.INTENT_START_AUDIO_ONLY).setPackage(requireContext().packageName),
-                                PendingIntent.FLAG_IMMUTABLE
-                            )
-                        ),
-                        if (playing) {
-                            RemoteAction(
-                                Icon.createWithResource(requireContext(), R.drawable.baseline_pause_black_48),
-                                getString(R.string.pause),
-                                getString(R.string.pause),
-                                PendingIntent.getBroadcast(
-                                    requireContext(),
-                                    REQUEST_CODE_PLAY_PAUSE,
-                                    Intent(MainActivity.INTENT_PLAY_PAUSE_PLAYER).setPackage(requireContext().packageName),
-                                    PendingIntent.FLAG_IMMUTABLE
-                                )
-                            )
-                        } else {
-                            RemoteAction(
-                                Icon.createWithResource(requireContext(), R.drawable.baseline_play_arrow_black_48),
-                                getString(R.string.resume),
-                                getString(R.string.resume),
-                                PendingIntent.getBroadcast(
-                                    requireContext(),
-                                    REQUEST_CODE_PLAY_PAUSE,
-                                    Intent(MainActivity.INTENT_PLAY_PAUSE_PLAYER).setPackage(requireContext().packageName),
-                                    PendingIntent.FLAG_IMMUTABLE
-                                )
-                            )
-                        }
-                    ))
-                }.build()
-            )
-        }
-    }
+    // Picture-in-picture is turned off in Xtra TV, so there are no PiP buttons to update
+    @Suppress("UNUSED_PARAMETER")
+    protected fun setPipActions(playing: Boolean) {}
 
     override fun onResume() {
         super.onResume()
@@ -2263,6 +2194,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     override fun onStop() {
         super.onStop()
         binding.playerControls.root.removeCallbacks(controllerHideAction)
+    }
+
+    /**
+     * Xtra TV has no small player in the corner: leaving the player stops it and closes it.
+     */
+    fun exitPlayer() {
+        if (_binding == null) return
+        minimize()
+        close()
+        (activity as? MainActivity)?.closePlayer()
     }
 
     fun minimize() {
@@ -2624,8 +2565,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     companion object {
         private const val REQUEST_CODE_QUALITY = 0
         private const val REQUEST_CODE_SPEED = 1
-        private const val REQUEST_CODE_AUDIO_ONLY = 2
-        private const val REQUEST_CODE_PLAY_PAUSE = 3
         const val KEY_OFFLINE = "offline"
 
         // Followed live channels for remote channel up/down, kept briefly across player instances
