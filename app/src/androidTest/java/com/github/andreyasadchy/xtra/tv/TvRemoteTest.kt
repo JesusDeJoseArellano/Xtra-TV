@@ -59,13 +59,22 @@ class TvRemoteTest {
             }
         }
         device.pressHome()
+        launchApp()
+        // A freshly booted emulator's very first app start can show an empty list; open it once more then
+        if (!waitUntil(30_000) { device.hasObject(channelCard(0)) }) {
+            scenario?.close()
+            launchApp()
+        }
+        waitFor("the Live list") { device.hasObject(channelCard(0)) }
+    }
+
+    private fun launchApp() {
         scenario = ActivityScenario.launch(
             Intent(app, MainActivity::class.java)
                 .setAction(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-        waitFor("the Live list") { device.hasObject(channelCard(0)) }
     }
 
     @After
@@ -123,8 +132,14 @@ class TvRemoteTest {
         scenario?.close()
         scenario = null
         ActivityScenario.launch(SettingsActivity::class.java).use {
-            waitFor("Settings") { device.hasObject(By.text(app.getString(R.string.playback_settings))) }
-            device.findObject(By.text(app.getString(R.string.playback_settings))).click()
+            val playback = By.text(app.getString(R.string.playback_settings))
+            waitFor("Playback in Settings") {
+                device.hasObject(playback) || run {
+                    device.pressDPadDown()
+                    false
+                }
+            }
+            device.findObject(playback).click()
             val log = By.text(app.getString(R.string.ad_filter_log))
             waitFor("the log setting") {
                 device.hasObject(log) || run {
@@ -185,6 +200,15 @@ class TvRemoteTest {
         var result: Result<T>? = null
         current.onActivity { result = runCatching { block(it) } }
         return result!!.getOrThrow()
+    }
+
+    private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            if (System.currentTimeMillis() > end) return false
+            Thread.sleep(250)
+        }
+        return true
     }
 
     private fun waitFor(what: String, timeoutMs: Long = 30_000, condition: () -> Boolean) {
