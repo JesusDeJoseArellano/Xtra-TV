@@ -173,6 +173,72 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     open fun startAudioOnly() {}
     open fun close(deleteStates: Boolean = true) {}
     open fun retry(item: String) {}
+    open fun prefetchStream(channelLogin: String) {}
+
+    /** The channel ID of the live stream being played, or null if this isn't a live stream. */
+    open fun liveStreamChannelId(): String? = null
+
+    /** The display mode the TV was in before matching a stream's frame rate, or 0 if unchanged. */
+    private var displayModeChanged = false
+
+    /**
+     * Switches the TV's refresh rate to one the stream's frame rate divides evenly (e.g. 50 Hz for
+     * a 50 fps stream, 60 Hz for 30 or 60 fps), at the same resolution, so frames aren't shown for
+     * uneven times (judder). Nothing changes if the current rate already fits or none fits.
+     */
+    protected fun matchFrameRate(frameRate: Float) {
+        if (!isTvDevice || frameRate < 10f || !requireContext().prefs().getBoolean(C.PLAYER_MATCH_FRAME_RATE, true)) return
+        val activity = activity ?: return
+        val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.display else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay) ?: return
+        val current = display.mode
+        fun fits(refreshRate: Float): Boolean {
+            val multiple = refreshRate / frameRate
+            return multiple >= 0.99f && kotlin.math.abs(multiple - kotlin.math.round(multiple)) < 0.01f
+        }
+        if (fits(current.refreshRate)) return
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && fits(it.refreshRate) }
+            // Prefer 48-61 Hz (smooth menus, every TV handles it), then the lowest that fits
+            .minByOrNull { if (it.refreshRate in 47.9f..61f) it.refreshRate - 1000f else it.refreshRate }
+            ?: return
+        activity.window.attributes = activity.window.attributes.apply { preferredDisplayModeId = best.modeId }
+        displayModeChanged = true
+    }
+
+    /** Gives the display mode back to the system when the player closes. */
+    private fun resetFrameRate() {
+        if (!displayModeChanged) return
+        displayModeChanged = false
+        activity?.window?.let { window ->
+            window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
+        }
+    }
+
+    /**
+     * Gets the followed channels before and after this one ready for Channel up / down: the list
+     * of live followed channels and their stream access tokens, so switching skips those requests.
+     */
+    private fun prefetchFollowedNeighbours() {
+        if (!isTvDevice) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            // Let this stream start first
+            delay(5_000L.milliseconds)
+            val channelId = liveStreamChannelId() ?: return@launch
+            val context = context ?: return@launch
+            val streams = followedStreamsCache?.takeIf { SystemClock.elapsedRealtime() - it.first < 60_000 }?.second
+                ?: TvFollowedStreams.load(context).also { followedStreamsCache = SystemClock.elapsedRealtime() to it }
+            if (streams.size < 2) return@launch
+            val index = streams.indexOfFirst { it.channelId == channelId }
+            val neighbours = if (index == -1) {
+                listOf(streams.first(), streams.last())
+            } else {
+                listOf(streams[(index + 1).mod(streams.size)], streams[(index - 1).mod(streams.size)])
+            }
+            neighbours.distinctBy { it.channelId }.forEach { stream ->
+                stream.channelLogin?.let { prefetchStream(it) }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (arguments?.getBoolean(KEY_OFFLINE) == true) {
@@ -2204,6 +2270,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         binding.playerControls.root.removeCallbacks(controllerHideAction)
     }
 
+    override fun onDestroy() {
+        resetFrameRate()
+        super.onDestroy()
+    }
+
+    /** Called once the player is connected to its playback service. */
+    protected fun onPlayerConnected() {
+        prefetchFollowedNeighbours()
+    }
+
     /**
      * Xtra TV has no small player in the corner: leaving the player stops it and closes it.
      * Safe to call more than once.
@@ -2211,6 +2287,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     fun exitPlayer() {
         if (_binding == null || exiting) return
         exiting = true
+        resetFrameRate()
         collapse()
         close()
         (activity as? MainActivity)?.closePlayer()
