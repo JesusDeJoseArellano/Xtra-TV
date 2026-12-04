@@ -611,9 +611,10 @@
     <string name="ad_filter_cushion" tools:ignore="MissingTranslation">Smoother ad breaks</string>
     <string name="ad_filter_cushion_summary" tools:ignore="MissingTranslation">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
     <string name="ad_filter_config_url" tools:ignore="MissingTranslation">Ad blocking settings file</string>
-    <string name="ad_filter_log" tools:ignore="MissingTranslation">Ad blocking log</string>
-    <string name="ad_filter_log_summary" tools:ignore="MissingTranslation">What happened during recent ad breaks. Also saved to Android/data/…/files/adfilter-log.txt</string>
-    <string name="ad_filter_log_empty" tools:ignore="MissingTranslation">No ad breaks logged yet.</string>
+    <string name="update_whats_new" tools:ignore="MissingTranslation">What\'s new:</string>
+    <string name="ad_filter_log" tools:ignore="MissingTranslation">Ad blocking &amp; error log</string>
+    <string name="ad_filter_log_summary" tools:ignore="MissingTranslation">Recent ad breaks, player errors and crashes. Also saved to Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty" tools:ignore="MissingTranslation">Nothing logged yet.</string>
     <string name="ad_filter_log_clear" tools:ignore="MissingTranslation">Clear</string>
     <string name="ad_filter_log_close" tools:ignore="MissingTranslation">Close</string>
 </resources>

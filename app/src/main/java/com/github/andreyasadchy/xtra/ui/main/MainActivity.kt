@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                     if (it != null) {
                         getAlertDialogBuilder()
                             .setTitle(getString(R.string.update_available))
-                            .setMessage(getString(R.string.update_message))
+                            .setMessage(updateMessage(viewModel.updateNotes))
                             .setPositiveButton(getString(R.string.yes)) { _, _ ->
                                 if (prefs.getBoolean(C.UPDATE_USE_BROWSER, false)) {
                                     try {
@@ -1074,6 +1074,17 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
         viewModel.isPlayerOpened = true
+    }
+
+    /** The update prompt, with what changed (one line per change; older release notes cleaned up). */
+    private fun updateMessage(notes: String?): String {
+        val changes = notes?.lines()
+            ?.map { it.trim().removePrefix("- ").replace(Regex("^[0-9a-f]{7,40} "), "") }
+            ?.filter { it.isNotBlank() && !it.startsWith("Merge pull request") && !it.startsWith("Merge branch") }
+            ?.take(12)
+            .orEmpty()
+        if (changes.isEmpty()) return getString(R.string.update_message)
+        return getString(R.string.update_whats_new) + "\n" + changes.joinToString("\n") { "• $it" } + "\n\n" + getString(R.string.update_message)
     }
 
     fun closePlayer() {

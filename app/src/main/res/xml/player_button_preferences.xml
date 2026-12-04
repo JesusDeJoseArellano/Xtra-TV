@@ -99,7 +99,7 @@
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat
-        android:defaultValue="false"
+        android:defaultValue="true"
         android:key="player_seeklive"
         android:title="@string/seek_to_live"
         android:icon="@drawable/exo_icon_fastforward"

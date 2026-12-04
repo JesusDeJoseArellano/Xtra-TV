@@ -44,6 +44,10 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
     private var lastRefreshTime = 0L
     private var isLoading = false
 
+    /** The channel that had focus when an automatic refresh started, to put focus back on it. */
+    private var refocusChannelId: String? = null
+    private var refocusPosition = RecyclerView.NO_POSITION
+
     private var _binding: CommonRecyclerViewLayoutBinding? = null
     private val binding get() = _binding!!
     private val viewModel: FollowedStreamsViewModel by viewModels { FollowedStreamsViewModelFactory }
@@ -92,7 +96,13 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
             }
         }
         initializeAdapter(binding, pagingAdapter, enableScrollTopButton = false)
-        pagingAdapter.addLoadStateListener { isLoading = it.refresh is LoadState.Loading }
+        pagingAdapter.addLoadStateListener {
+            val wasLoading = isLoading
+            isLoading = it.refresh is LoadState.Loading
+            if (wasLoading && it.refresh is LoadState.NotLoading) {
+                restoreFocus()
+            }
+        }
         lastRefreshTime = SystemClock.elapsedRealtime()
         // Keep the Live list up to date without having to refresh it by hand
         viewLifecycleOwner.lifecycleScope.launch {
@@ -116,7 +126,54 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
         // it refreshes on the next tick once they're back at the top or elsewhere
         if (!force && binding.recyclerView.hasFocus() && binding.recyclerView.canScrollVertically(-1)) return
         lastRefreshTime = SystemClock.elapsedRealtime()
+        rememberFocus()
         pagingAdapter.refresh()
+    }
+
+    /** Remembers which channel card has focus, if one does. */
+    private fun rememberFocus() {
+        refocusChannelId = null
+        refocusPosition = RecyclerView.NO_POSITION
+        val recyclerView = _binding?.recyclerView ?: return
+        val card = recyclerView.focusedChild ?: return
+        val position = recyclerView.getChildAdapterPosition(card).takeIf { it != RecyclerView.NO_POSITION } ?: return
+        refocusPosition = position
+        refocusChannelId = pagingAdapter.peek(position)?.channelId
+    }
+
+    /**
+     * After a refresh, puts focus back on the same channel (wherever it moved to in the list), or on
+     * the card in the same place if that channel went offline. Leaves focus alone if it's been moved
+     * out of the list meanwhile (e.g. to the tabs).
+     */
+    private fun restoreFocus() {
+        val position = refocusPosition
+        val channelId = refocusChannelId
+        refocusPosition = RecyclerView.NO_POSITION
+        refocusChannelId = null
+        if (position == RecyclerView.NO_POSITION) return
+        val recyclerView = _binding?.recyclerView ?: return
+        val current = activity?.currentFocus
+        if (current != null && current !== recyclerView && !current.isDescendantOf(recyclerView)) return
+        val items = pagingAdapter.snapshot().items
+        if (items.isEmpty()) return
+        val index = channelId?.let { id -> items.indexOfFirst { it.channelId == id } }?.takeIf { it >= 0 }
+            ?: position.coerceAtMost(items.size - 1)
+        recyclerView.post {
+            recyclerView.scrollToPosition(index)
+            recyclerView.post {
+                recyclerView.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
+            }
+        }
+    }
+
+    private fun View.isDescendantOf(ancestor: View): Boolean {
+        var parent = parent
+        while (parent is View) {
+            if (parent === ancestor) return true
+            parent = parent.parent
+        }
+        return false
     }
 
     override fun scrollToTop() {

@@ -37,7 +37,6 @@
         app:useSimpleSummaryProvider="true" />
 
     <Preference
-        android:dependency="player_ad_filter"
         android:key="ad_filter_log"
         android:summary="@string/ad_filter_log_summary"
         android:title="@string/ad_filter_log"
