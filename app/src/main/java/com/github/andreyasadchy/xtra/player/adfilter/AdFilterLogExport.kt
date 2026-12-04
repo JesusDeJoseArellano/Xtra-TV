@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.content.Intent
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,8 +31,33 @@ object AdFilterLogExport {
 
     const val PERMISSION = Manifest.permission.WRITE_EXTERNAL_STORAGE
 
+    private fun fileName() = "xtra-tv-adblock-log-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+
+    /**
+     * A share intent with the whole log as a text file, for apps like LocalSend (no file manager
+     * or Downloads folder needed); null if it couldn't be written.
+     */
+    fun shareIntent(context: Context): Intent? {
+        return try {
+            val dir = File(context.cacheDir, "shared-logs").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(dir, fileName())
+            file.writeText(AdFilterLog.fullText().ifBlank { "(empty)" })
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".logprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            Intent.createChooser(send, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun save(context: Context): Result {
-        val name = "xtra-tv-adblock-log-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val name = fileName()
         val text = AdFilterLog.fullText().ifBlank { "(empty)" }
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
