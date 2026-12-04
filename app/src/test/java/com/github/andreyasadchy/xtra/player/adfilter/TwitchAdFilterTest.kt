@@ -477,6 +477,26 @@ class TwitchAdFilterTest {
     }
 
     @Test
+    fun changedTwitchQueryHashesAreUsed() {
+        val newHash = "a".repeat(64)
+        val body = """{"extensions":{"persistedQuery":{"sha256Hash":"ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9","version":1}},"operationName":"PlaybackAccessToken","variables":{"login":"test"}}"""
+        val out = GqlHashes.apply(body, mapOf("PlaybackAccessToken" to newHash))
+        assertTrue(out.contains(newHash))
+        assertFalse(out.contains("ed230aa1"))
+        assertTrue(out.contains("\"login\":\"test\""))
+        // Other operations and no overrides: sent exactly as built.
+        assertEquals(body, GqlHashes.apply(body, mapOf("ChannelClipCore" to newHash)))
+        assertEquals(body, GqlHashes.apply(body, emptyMap()))
+        // Batched requests
+        val batch = "[$body,${body.replace("PlaybackAccessToken", "Other")}]"
+        val outBatch = GqlHashes.apply(batch, mapOf("PlaybackAccessToken" to newHash))
+        assertEquals(1, Regex(newHash).findAll(outBatch).count())
+        // From the settings file: only valid hashes are taken.
+        val config = AdFilterConfig.parse("""{"gqlHashes": {"PlaybackAccessToken": "${newHash.uppercase()}", "Bad": "xyz", "": "$newHash"}}""")!!
+        assertEquals(mapOf("PlaybackAccessToken" to newHash), config.gqlHashes)
+    }
+
+    @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)
         stitcher.update(media(0, (0..3).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)

@@ -24,6 +24,8 @@ import kotlinx.serialization.json.longOrNull
  * @param archiveFill whether ad breaks without a backup are filled from the live archive (VOD)
  * @param archiveSegments how many of the archive's newest segments are offered per refresh
  * @param cushionMs how much further behind live the player stays when "Smoother ad breaks" is on
+ * @param gqlHashes new Twitch GraphQL query hashes by operation name, for when Twitch changes a
+ * query the app uses (see [GqlHashes]); empty = the hashes built into the app
  */
 data class AdFilterConfig(
     val adSignifiers: List<String> = listOf("stitched"),
@@ -44,6 +46,7 @@ data class AdFilterConfig(
     val archiveFill: Boolean = true,
     val archiveSegments: Int = 6,
     val cushionMs: Long = 8_000L,
+    val gqlHashes: Map<String, String> = emptyMap(),
 ) {
     /** [adTitlePattern] compiled; the default pattern if it doesn't compile. */
     val adTitleRegex: Regex = try {
@@ -54,6 +57,7 @@ data class AdFilterConfig(
 
     companion object {
         private const val DEFAULT_TITLE_PATTERN = "^[A-Za-z][\\w.-]*\\|"
+        private val HASH = Regex("^[0-9a-f]{64}$")
 
         val DEFAULT = AdFilterConfig()
 
@@ -71,7 +75,8 @@ data class AdFilterConfig(
          *   "wholeBreakTypes": ["autoplay"],
          *   "startTypes": [["web", "popout"]],
          *   "sessionHoldMs": 60000, "searchBudgetMs": 2000, "minLiveTail": 2,
-         *   "archiveFill": true, "archiveSegments": 6, "cushionMs": 8000
+         *   "archiveFill": true, "archiveSegments": 6, "cushionMs": 8000,
+         *   "gqlHashes": { "PlaybackAccessToken": "<64 hex characters>" }
          * }
          * ```
          */
@@ -97,6 +102,10 @@ data class AdFilterConfig(
                 archiveFill = (root["archiveFill"] as? JsonPrimitive)?.booleanOrNull ?: d.archiveFill,
                 archiveSegments = long(root["archiveSegments"])?.takeIf { it in 1L..30L }?.toInt() ?: d.archiveSegments,
                 cushionMs = long(root["cushionMs"])?.takeIf { it in 2_000L..30_000L } ?: d.cushionMs,
+                gqlHashes = (root["gqlHashes"] as? JsonObject)?.mapNotNull { (operation, value) ->
+                    (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.lowercase()
+                        ?.takeIf { operation.isNotBlank() && HASH.matches(it) }?.let { operation to it }
+                }?.toMap() ?: d.gqlHashes,
             )
         }
 
