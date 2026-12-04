@@ -1,6 +1,7 @@
 package com.github.andreyasadchy.xtra.util
 
 import android.graphics.Rect
+import android.os.Build
 import android.util.TypedValue
 import android.view.FocusFinder
 import android.view.KeyEvent
@@ -52,7 +53,22 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
         configureTvTabView(strip.getChildAt(i))
     }
     blockFocusOnHiddenPages(viewPager)
-    // Start on the selected tab, not wherever Android puts focus first (the search button)
+    // Start on the selected tab, not wherever Android puts focus first (the search button): it's
+    // the screen's default focus, which Android uses whenever nothing has focus (also on the first
+    // remote press), and it's focused once the screen is laid out.
+    fun markDefault() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            for (i in 0 until tabCount) {
+                getTabAt(i)?.view?.isFocusedByDefault = i == selectedTabPosition
+            }
+        }
+    }
+    markDefault()
+    addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+        override fun onTabSelected(tab: TabLayout.Tab?) = markDefault()
+        override fun onTabUnselected(tab: TabLayout.Tab?) {}
+        override fun onTabReselected(tab: TabLayout.Tab?) {}
+    })
     post {
         val focused = rootView?.findFocus()
         val appBar = findAppBar(this)

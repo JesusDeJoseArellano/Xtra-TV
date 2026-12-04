@@ -215,7 +215,8 @@ class TvRemoteTest {
         val end = System.currentTimeMillis() + timeoutMs
         while (!condition()) {
             if (System.currentTimeMillis() > end) {
-                fail("Timed out waiting for $what.\nScreen:\n${screenTexts()}")
+                val follows = runBlocking { app.xtraModule.localChannelFollowsRepository.getAll().size }
+                fail("Timed out waiting for $what.\nScreen:\n${screenTexts()}\nFollows in the database: $follows, network library: ${app.prefs().getString(C.NETWORK_LIBRARY, null)}\nRequests:\n" + synchronized(FakeTwitch.seen) { FakeTwitch.seen.takeLast(15).joinToString("\n") })
             }
             Thread.sleep(250)
         }

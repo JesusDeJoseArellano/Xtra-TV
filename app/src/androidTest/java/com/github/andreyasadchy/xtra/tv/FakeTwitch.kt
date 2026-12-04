@@ -19,9 +19,13 @@ object FakeTwitch : Interceptor {
     fun channelId(index: Int) = (1000 + index).toString()
     fun channelName(index: Int) = "Test Channel $index"
 
+    /** Requests seen, for failure messages. */
+    val seen: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val body = request.body?.let { requestBody -> Buffer().also { requestBody.writeTo(it) }.readUtf8() }.orEmpty()
+        seen.add("${request.url.host}${request.url.encodedPath} ${if (isUsersStream(body)) "[UsersStream]" else body.take(80)}")
         val json = when {
             // The app sends queries without their name ("query null(...)"), so they're recognised by content
             request.url.host == "gql.twitch.tv" && isUsersStream(body) -> usersStream(body)
