@@ -88,6 +88,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.Channel
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
@@ -241,6 +243,9 @@ class ExoPlayerService : BasePlaybackService() {
                             // Only a playlist that's gone means the stream ended. A missing video segment can
                             // be an expired one, or one of a backup stream or archive used during an ad break.
                             val playlistFailed = httpError?.dataSpec?.uri?.path?.endsWith(".m3u8") == true
+                            AdFilterLog.log("player error ${error.errorCodeName}" +
+                                    (if (responseCode != 0) " (HTTP $responseCode on ${httpError?.dataSpec?.uri?.host}${httpError?.dataSpec?.uri?.path?.substringAfterLast('/')?.let { "/…/$it" } ?: ""})" else "") +
+                                    (error.cause?.let { ": ${it.javaClass.simpleName} ${it.message?.take(150) ?: ""}" } ?: ""))
                             val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
                             val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
                             val isNetworkAvailable = networkCapabilities != null
@@ -256,13 +261,14 @@ class ExoPlayerService : BasePlaybackService() {
                                         // failed, a playlist that stopped updating) are fixed by jumping back to live
                                         // on the same stream: about a second, with the same quality and ad blocking
                                         // state, instead of reloading everything. A second error soon after does that.
-                                        AdFilterLog.log("player error ${error.errorCodeName}" + (if (responseCode != 0) " (HTTP $responseCode)" else "") + ": jumping back to live")
+                                        AdFilterLog.log("recovering: jumping back to live")
                                         player?.let {
                                             it.seekToDefaultPosition()
                                             it.prepare()
                                         }
                                     }
                                     else -> {
+                                        AdFilterLog.log("recovering: restarting the player")
                                         serviceListener?.toast(R.string.player_error, Toast.LENGTH_SHORT)
                                         lifecycleScope.launch {
                                             delay(1500.milliseconds)
@@ -901,9 +907,11 @@ class ExoPlayerService : BasePlaybackService() {
     /**
      * Starts the stream with a player type that has no ads right now (which skips most
      * pre-roll ads). Like vaft, "popout" is used instead of the default "site" player type,
-     * since it gets fewer ads; then the PlayStation player, the configured one and embed are
-     * tried (the order can be changed by the ad filter's config file). Returns, if every one has ads, the first one that works (ads are then filtered
-     * while playing).
+     * since it gets fewer ads; also the PlayStation player, the configured one and embed (the
+     * list can be changed by the ad filter's config file). All are tried at the same time and the
+     * first one found without ads is used, so opening a channel takes about as long as one try
+     * instead of up to all of them in a row. If every one has ads, the first one in that order
+     * that works is used (ads are then filtered while playing).
      */
     private suspend fun getAdFreeStreamPlaylistUrl(channelLogin: String): String? = withContext(Dispatchers.IO) {
         val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
@@ -926,24 +934,39 @@ class ExoPlayerService : BasePlaybackService() {
         } else {
             listOf(configured) + startTypes
         }.distinct()
-        var firstWorking: String? = null
-        for (attempt in attempts) {
-            val url = if (attempt == configured) {
-                getStreamPlaylistUrl(channelLogin)
-            } else {
-                loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
-            } ?: continue
-            if (firstWorking == null) {
-                firstWorking = url
-            }
-            val master = fetch(url) ?: continue
-            val mediaUrl = TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url ?: continue
-            val media = fetch(mediaUrl) ?: continue
-            if (!TwitchAdFilter.analyze(media, AdFilterConfigStore.current).ads) {
-                return@withContext url
+        val working = arrayOfNulls<String>(attempts.size)
+        val done = Channel<Pair<Int, Boolean>>(attempts.size)
+        // Not children of this call: once one is found, the others finish (or time out) in the background.
+        attempts.forEachIndexed { index, attempt ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                var adFree = false
+                try {
+                    val url = if (attempt == configured) {
+                        getStreamPlaylistUrl(channelLogin)
+                    } else {
+                        loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
+                    }
+                    if (url != null) {
+                        working[index] = url
+                        val media = fetch(url)?.let { master -> TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url }?.let { fetch(it) }
+                        adFree = media != null && !TwitchAdFilter.analyze(media, AdFilterConfigStore.current).ads
+                    }
+                } catch (e: Exception) {
+                } finally {
+                    done.trySend(index to adFree)
+                }
             }
         }
-        firstWorking
+        val adFree = withTimeoutOrNull(START_SEARCH_TIMEOUT_MS) {
+            repeat(attempts.size) {
+                val (index, clean) = done.receive()
+                if (clean) {
+                    return@withTimeoutOrNull working[index]
+                }
+            }
+            null
+        }
+        adFree ?: working.firstOrNull { it != null }
     }
 
     private suspend fun getStreamPlaylistUrl(channelLogin: String): String? {
@@ -2036,6 +2059,9 @@ class ExoPlayerService : BasePlaybackService() {
         private const val AD_BREAK_STUCK_COEFFICIENT = 30.0
 
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
+
+        /** How long opening a channel waits for an ad-free stream before taking one with ads. */
+        private const val START_SEARCH_TIMEOUT_MS = 8_000L
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 
         private const val REQUEST_CODE_RESUME = 0

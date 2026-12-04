@@ -38,6 +38,18 @@ class XtraApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         INSTANCE = this
+        // App log (Settings > Playback > Ad blocking & error log): ad breaks, player errors and crashes
+        com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.file = java.io.File(getExternalFilesDir(null) ?: filesDir, "adfilter-log.txt")
+        val systemHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.log(
+                    "CRASH in ${thread.name} (version ${BuildConfig.VERSION_NAME}): " + android.util.Log.getStackTraceString(throwable).lines().take(25).joinToString("\n    ")
+                )
+            } catch (e: Throwable) {
+            }
+            systemHandler?.uncaughtException(thread, throwable)
+        }
         xtraModule = XtraModule(this)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val conscrypt = Conscrypt.newProvider()

@@ -34,6 +34,9 @@ jobs:
       uses: gradle/actions/setup-gradle@v6
       with:
         cache-provider: 'basic'
+    - name: Run unit tests
+      run: ./gradlew testDebugUnitTest
+
     - name: Build with Gradle
       env:
         XTRA_TV_KEYSTORE_PASSWORD: ${{ secrets.XTRA_TV_KEYSTORE_PASSWORD }}
@@ -49,7 +52,8 @@ jobs:
         path: app/build/outputs/apk/release/Xtra-TV.apk
 
     - name: Generate release notes
-      run: git log refs/tags/latest..HEAD --oneline --decorate=no > notes.txt || git log -20 --oneline --decorate=no > notes.txt
+      # One line per change, shown in the app's update prompt
+      run: git log refs/tags/latest..HEAD --no-merges --format='- %s' > notes.txt || git log -20 --no-merges --format='- %s' > notes.txt
 
     - name: Update tag
       run: |

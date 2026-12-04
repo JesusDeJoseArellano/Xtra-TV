@@ -102,6 +102,9 @@ class MainViewModel(
 
     val updateUrl = MutableSharedFlow<String?>()
     var updateSize: Long? = null
+
+    /** What changed in the update, from the release notes. */
+    var updateNotes: String? = null
     var updateJob: Job? = null
     val updateProgress = MutableSharedFlow<Int>()
     val closeUpdateDialog = MutableSharedFlow<Boolean>()
@@ -1080,6 +1083,7 @@ class MainViewModel(
                         }?.let {
                             if (it > lastChecked) {
                                 updateSize = obj["size"]?.jsonPrimitive?.longOrNull
+                                updateNotes = response["body"]?.jsonPrimitive?.contentOrNull
                                 obj.getValue("browser_download_url").jsonPrimitive.contentOrNull
                             } else null
                         }

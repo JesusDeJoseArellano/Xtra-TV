@@ -908,7 +908,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             restartPlayer()
                         }
                     }
-                    if (requireContext().prefs().getBoolean(C.PLAYER_SEEK_LIVE, false)) {
+                    if (requireContext().prefs().getBoolean(C.PLAYER_SEEK_LIVE, true)) {
                         seekLive.visibility = View.VISIBLE
                         seekLive.setOnClickListener {
                             showController(force = true)
@@ -1960,6 +1960,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                         switchFollowedStream(if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    // On a live stream: back to live (after a quick recovery, the archive or a pause)
+                    if (playbackService?.type != BasePlaybackService.STREAM) {
+                        return false
+                    }
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        seekToLivePosition()
                     }
                     return true
                 }
