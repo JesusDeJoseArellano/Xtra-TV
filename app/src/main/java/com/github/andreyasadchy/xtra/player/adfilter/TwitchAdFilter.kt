@@ -1,11 +1,12 @@
 package com.github.andreyasadchy.xtra.player.adfilter
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.math.abs
 
 /**
@@ -24,6 +25,10 @@ import kotlin.math.abs
  *   playlist instead, and low latency prefetch is turned off so ad segments can't sneak in.
  * - During a pre-roll, one ad segment per refresh is requested in the background (and thrown
  *   away), like vaft does, so Twitch counts the pre-roll as played and ends it sooner.
+ * - The search for a backup runs in the background and a playlist refresh waits for it at most
+ *   [searchBudgetMs]. Slow token requests then can't hold up the player's playlist refresh (and
+ *   empty its small live buffer). Until the search finishes, the ad segments are cut out, and its
+ *   result (cached tokens, the backup that worked) makes the next refresh fast.
  *
  * [PlaylistStitcher] turns all of this into one continuous playlist, so the player doesn't
  * stall or replay when switching between Twitch's stream and a backup.
@@ -34,11 +39,13 @@ import kotlin.math.abs
  * @param loadBackupMasterUrl returns the multivariant playlist URL of this stream for a
  * platform and player type (with a new access token), or null on failure
  * @param onAdBreak called when an ad break starts (true) or ends (false)
+ * @param searchBudgetMs how long a playlist refresh waits for the backup search
  */
 class TwitchAdFilter(
     private val fetchText: (url: String) -> String?,
     private val loadBackupMasterUrl: (platform: String, playerType: String) -> String?,
     private val onAdBreak: (Boolean) -> Unit,
+    private val searchBudgetMs: Long = SEARCH_BUDGET_MS,
 ) {
 
     class Variant(
@@ -77,6 +84,9 @@ class TwitchAdFilter(
     /** Pre-roll ad segments already requested. */
     private val requestedAds = ConcurrentHashMap.newKeySet<String>()
 
+    /** The backup search running for each quality, at most one at a time. */
+    private val searches = ConcurrentHashMap<String, Future<Clean?>>()
+
     fun onMultivariantPlaylist(text: String, url: String) {
         primary = parseVariants(text, url)
     }
@@ -100,7 +110,7 @@ class TwitchAdFilter(
             requestOneAdSegment(text, url)
         }
         val clean = try {
-            cleanPlaylist(target)
+            cleanPlaylist(key, target)
         } catch (e: Exception) {
             null
         }
@@ -129,6 +139,7 @@ class TwitchAdFilter(
             if (!ads) {
                 requestedAds.clear()
                 retryAt.clear()
+                searches.clear()
             }
             onAdBreak(ads)
         }
@@ -154,25 +165,56 @@ class TwitchAdFilter(
     }
 
     /**
-     * An ad-free playlist for the same quality from a backup player type. Tries the backup that
-     * worked last time first, then the others at the same time, so a refresh during an ad break
-     * stays fast. Prefers the same quality, then the order of [BACKUP_TYPES].
+     * An ad-free playlist from a backup player type, or null if none was found within
+     * [searchBudgetMs]. A search that runs longer keeps going in the background; the next refresh
+     * starts a new one, which is quick because the tokens and the working backup are cached by then.
      */
-    private fun cleanPlaylist(target: Variant?): Clean? {
-        lastGoodType?.let { good ->
-            BACKUP_TYPES.find { it.first == good }?.let { entry ->
-                tryBackup(entry, target)?.takeIf { it.exact }?.let { return it }
+    private fun cleanPlaylist(key: String, target: Variant?): Clean? {
+        val search = searches.compute(key) { _, running ->
+            running?.takeUnless { it.isDone } ?: searchPool.submit(Callable { searchBackups(target) })
+        } ?: return null
+        return try {
+            search.get(searchBudgetMs, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            null
+        }
+    }
+
+    /**
+     * Tries the backup that worked last time first, then the others at the same time. Returns
+     * the first one with the same quality as soon as it's found; otherwise, once all are done,
+     * the first ad-free one in the order of [BACKUP_TYPES] (a lower quality beats cutting out ads,
+     * which leaves the player waiting with nothing to play).
+     */
+    private fun searchBackups(target: Variant?): Clean? {
+        val found = mutableListOf<Clean>()
+        val good = lastGoodType?.let { good -> BACKUP_TYPES.find { it.first == good } }
+        if (good != null) {
+            tryBackup(good, target)?.let { result ->
+                if (result.exact) return result
+                found.add(result)
             }
         }
-        val others = BACKUP_TYPES.filter { it.first != lastGoodType }
-        val results = runBlocking(Dispatchers.IO) {
-            others.map { entry -> async { tryBackup(entry, target) } }.awaitAll()
-        }.filterNotNull()
-        val found = results.minWithOrNull(
-            compareBy<Clean>({ if (it.exact) 0 else 1 }, { result -> BACKUP_TYPES.indexOfFirst { it.first == result.source } })
-        )
-        lastGoodType = found?.source
-        return found
+        val others = BACKUP_TYPES.filter { it != good }
+        val completion = ExecutorCompletionService<Clean?>(searchPool)
+        others.forEach { entry -> completion.submit { tryBackup(entry, target) } }
+        repeat(others.size) {
+            val result = try {
+                completion.take().get()
+            } catch (e: Exception) {
+                null
+            }
+            if (result != null) {
+                if (result.exact) {
+                    lastGoodType = result.source
+                    return result
+                }
+                found.add(result)
+            }
+        }
+        val best = found.minByOrNull { result -> BACKUP_TYPES.indexOfFirst { it.first == result.source } }
+        lastGoodType = best?.source
+        return best
     }
 
     /**
@@ -228,9 +270,21 @@ class TwitchAdFilter(
         private const val BACKUP_MAX_AGE_MS = 10 * 60 * 1000L
         private const val FRESH_RETRY_MS = 6_000L
 
+        /**
+         * How long a playlist refresh waits for the backup search. Long enough for the usual
+         * token + playlist requests, short enough that Twitch's low latency buffer (about 2
+         * seconds) isn't drained by one slow request.
+         */
+        const val SEARCH_BUDGET_MS = 2_000L
+
         /** One background thread, shared by every stream, for pre-roll ad segment requests. */
         private val adRequester = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "TwitchAdFilter").apply { isDaemon = true }
+        }
+
+        /** Threads for backup searches, shared by every stream; idle threads stop after a minute. */
+        private val searchPool = Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "TwitchAdFilter-search").apply { isDaemon = true }
         }
 
         /** Player types tried for an ad-free copy, in order of preference (player type, platform). */

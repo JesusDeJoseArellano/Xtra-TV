@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistTracker
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
@@ -717,6 +718,14 @@ class ExoPlayerService : BasePlaybackService() {
                         ).apply {
                             setPlaylistParserFactory(CustomHlsPlaylistParserFactory())
                             setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+                            if (adFilter != null) {
+                                // When no ad-free backup is found, the ad segments are cut out and the
+                                // playlist doesn't grow until the break ends. Wait that out instead of
+                                // failing with PlaylistStuckException and restarting the player.
+                                setPlaylistTrackerFactory { dataSourceFactory, loadErrorHandlingPolicy, playlistParserFactory, cmcdConfiguration, downloadExecutorSupplier ->
+                                    DefaultHlsPlaylistTracker(dataSourceFactory, loadErrorHandlingPolicy, playlistParserFactory, cmcdConfiguration, AD_BREAK_STUCK_COEFFICIENT, downloadExecutorSupplier)
+                                }
+                            }
                         }.createMediaSource(
                             MediaItem.Builder().apply {
                                 setUri(url.toUri())
@@ -1920,6 +1929,13 @@ class ExoPlayerService : BasePlaybackService() {
 
         private const val NOTIFICATION_ID = 1001
         private const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
+
+        /**
+         * With the ad filter on, how many target durations a live playlist may go without new
+         * segments before the player gives up (media3's default is 3.5, about 7-20 seconds).
+         * 30 gives one to three minutes, depending on the target duration, so most ad breaks fit.
+         */
+        private const val AD_BREAK_STUCK_COEFFICIENT = 30.0
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 
         private const val REQUEST_CODE_RESUME = 0

@@ -111,6 +111,96 @@ class TwitchAdFilterTest {
         assertEquals("https://seg/a8.ts", lines.drop(lines.indexOf("#EXT-X-DISCONTINUITY")).first { !it.startsWith("#") })
     }
 
+    private val backupMasterUrl = "https://usher.ttvnw.net/api/v2/channel/hls/test.m3u8?backup"
+    private val backup360 = "https://video-weaver.test.hls.ttvnw.net/v1/playlist/backup360.m3u8"
+
+    private fun master360() = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,VIDEO=\"360p30\",FRAME-RATE=30.000\n$backup360\n"
+
+    private fun cleanStart() = media(100, (0..4).map { Triple(it, "https://seg/a$it.ts", "live") })
+    private fun adsAt(seq: Long, from: Int) = media(seq, (from..from + 2).map { Triple(it, "https://seg/a$it.ts", "live") } + (from + 3..from + 5).map { Triple(it, "https://seg/ad$it.ts", "Amazon") }, ads = true)
+
+    @Test
+    fun slowBackupSearchDoesNotHoldUpTheRefresh() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val texts = mapOf(backupMasterUrl to master("720p60" to backup720), backup720 to media(900, (5..9).map { Triple(it, "https://seg/b$it.ts", "live") }))
+        val filter = TwitchAdFilter(
+            fetchText = { texts[it] },
+            loadBackupMasterUrl = { _, type -> if (type == "embed") { release.await(); backupMasterUrl } else null },
+            onAdBreak = {},
+            searchBudgetMs = 200,
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+
+        val started = System.nanoTime()
+        val out = filter.onMediaPlaylist(adsAt(102, 2), primary720)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("refresh waited ${waitedMs}ms", waitedMs < 1_000)
+        // No backup yet: the ads are cut out.
+        assertFalse(out.contains("https://seg/ad"))
+        assertFalse(out.contains("https://seg/b"))
+
+        // The token request finishes in the background; the next refresh uses the backup.
+        release.countDown()
+        Thread.sleep(300)
+        val out2 = filter.onMediaPlaylist(adsAt(103, 3), primary720)
+        assertTrue(out2.contains("https://seg/b9.ts"))
+        assertFalse(out2.contains("https://seg/ad"))
+    }
+
+    @Test
+    fun lowerQualityAdFreeBackupIsKeptOnEveryRefresh() {
+        // Only the autoplay backup (360p) is ad-free; embed and popout have ads.
+        val embedMaster = "https://usher.ttvnw.net/embed.m3u8"
+        val embedMedia = "https://video-weaver.test.hls.ttvnw.net/v1/playlist/embed720.m3u8"
+        var backupRefresh = 0
+        val filter = TwitchAdFilter(
+            fetchText = { url ->
+                when (url) {
+                    backupMasterUrl -> master360()
+                    backup360 -> { backupRefresh++; media(900L + backupRefresh, (4 + backupRefresh..8 + backupRefresh).map { Triple(it, "https://seg/b$it.ts", "live") }) }
+                    embedMaster -> master("720p60" to embedMedia)
+                    embedMedia -> adsAt(500, 0)
+                    else -> null
+                }
+            },
+            loadBackupMasterUrl = { _, type -> when (type) { "autoplay" -> backupMasterUrl; "embed" -> embedMaster; else -> null } },
+            onAdBreak = {},
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val outs = (0..2).map { filter.onMediaPlaylist(adsAt(102L + it, 2 + it), primary720) }
+        // Every refresh during the break gets the 360p backup; none falls back to cutting out ads.
+        assertEquals(listOf(true, true, true), outs.map { it.contains("https://seg/b") })
+        assertEquals((5..11).map { "b$it" }.map { "https://seg/$it.ts" }, uris(outs[2]).filter { it.contains("/b") })
+        assertEquals(1, outs[2].lines().count { it == "#EXT-X-DISCONTINUITY" })
+    }
+
+    @Test
+    fun sameQualityBackupIsUsedWithoutWaitingForSlowerOnes() {
+        val popoutGate = java.util.concurrent.CountDownLatch(1)
+        val texts = mapOf(backupMasterUrl to master("720p60" to backup720), backup720 to media(900, (5..9).map { Triple(it, "https://seg/b$it.ts", "live") }))
+        val filter = TwitchAdFilter(
+            fetchText = { texts[it] },
+            loadBackupMasterUrl = { _, type ->
+                when (type) {
+                    "embed" -> backupMasterUrl
+                    else -> { popoutGate.await(5, java.util.concurrent.TimeUnit.SECONDS); null }
+                }
+            },
+            onAdBreak = {},
+            searchBudgetMs = 1_500,
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val started = System.nanoTime()
+        val out = filter.onMediaPlaylist(adsAt(102, 2), primary720)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        popoutGate.countDown()
+        assertTrue(out.contains("https://seg/b9.ts"))
+        assertTrue("refresh waited ${waitedMs}ms", waitedMs < 1_000)
+    }
+
     @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)
