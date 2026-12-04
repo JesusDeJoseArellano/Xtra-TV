@@ -23,7 +23,8 @@ object FakeTwitch : Interceptor {
         val request = chain.request()
         val body = request.body?.let { requestBody -> Buffer().also { requestBody.writeTo(it) }.readUtf8() }.orEmpty()
         val json = when {
-            request.url.host == "gql.twitch.tv" && body.contains("UsersStream") -> usersStream(body)
+            // The app sends queries without their name ("query null(...)"), so they're recognised by content
+            request.url.host == "gql.twitch.tv" && isUsersStream(body) -> usersStream(body)
             request.url.host == "gql.twitch.tv" -> """{"data":null,"errors":[{"message":"not available in tests"}]}"""
             else -> null
         }
@@ -34,6 +35,10 @@ object FakeTwitch : Interceptor {
             .message(if (json != null) "OK" else "Not Found")
             .body((json ?: "").toResponseBody("application/json".toMediaType()))
             .build()
+    }
+
+    private fun isUsersStream(body: String): Boolean {
+        return body.contains("users(ids:") && body.contains("viewersCount") && body.contains("broadcastSettings")
     }
 
     /** The UsersStream query for the followed channels: all of them live. */
