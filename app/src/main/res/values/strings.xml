@@ -611,11 +611,6 @@
     <string name="ad_filter_cushion" tools:ignore="MissingTranslation">Smoother ad breaks</string>
     <string name="ad_filter_cushion_summary" tools:ignore="MissingTranslation">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
     <string name="ad_filter_config_url" tools:ignore="MissingTranslation">Ad blocking settings file</string>
-    <string name="resume_last_channel_title" tools:ignore="MissingTranslation">%1$s is live</string>
-    <string name="resume_last_channel_watch" tools:ignore="MissingTranslation">Watch</string>
-    <string name="resume_last_channel_not_now" tools:ignore="MissingTranslation">Not now</string>
-    <string name="resume_last_channel" tools:ignore="MissingTranslation">Offer to continue the last channel</string>
-    <string name="resume_last_channel_summary" tools:ignore="MissingTranslation">When the app opens and the channel you watched last is live</string>
     <string name="match_frame_rate" tools:ignore="MissingTranslation">Match frame rate</string>
     <string name="match_frame_rate_summary" tools:ignore="MissingTranslation">Switch the TV to a refresh rate that fits the stream (e.g. 50 Hz for 50 fps) for smoother motion. Some TVs go black for a moment when switching.</string>
     <string name="update_whats_new" tools:ignore="MissingTranslation">What\'s new:</string>
