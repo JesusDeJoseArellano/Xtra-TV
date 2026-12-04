@@ -96,6 +96,16 @@ class ConsensusAdBlockerTest {
             }
         }
 
+        /** Twitch's elapsed seconds at a live segment number, from the first refresh's header. */
+        val elapsedAnchor: Pair<Long, Double>? = polls.first().let { poll ->
+            val head = poll.substringBefore("#EXTINF")
+            val seq = Regex("#EXT-X-TWITCH-LIVE-SEQUENCE:(\\d+)").find(head)?.groupValues?.get(1)?.toLong()
+            val elapsed = Regex("#EXT-X-TWITCH-ELAPSED-SECS:([\\d.]+)").find(head)?.groupValues?.get(1)?.toDouble()
+            if (seq != null && elapsed != null) seq to elapsed else null
+        }
+
+        fun elapsedOf(seq: Long): Double? = elapsedAnchor?.let { (s, e) -> e + (seq - s) * 2.0 }
+
         /** Time of a live segment number, worked out from the nearest known one before it. */
         fun timeOf(seq: Long): Long {
             val (s, t) = timeOfSeq.floorEntry(seq) ?: timeOfSeq.firstEntry()
@@ -107,7 +117,7 @@ class ConsensusAdBlockerTest {
      * A simulated standby session: a clean copy of the broadcast (or one with its own ad) whose
      * newest segment follows the recorded session's, [lag] segments behind.
      */
-    private class StandbyWorld(val recording: Recording, val lag: Int = 0, val adSeqs: LongRange? = null) {
+    private class StandbyWorld(val recording: Recording, val lag: Int = 0, val adSeqs: LongRange? = null, val elapsedOffBy: Double = 0.0) {
         @Volatile var poll = 0
         private val edges = ArrayList<Long>()
 
@@ -129,6 +139,7 @@ class ConsensusAdBlockerTest {
             val sb = StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n")
             val first = edge - 14
             sb.append("#EXT-X-MEDIA-SEQUENCE:$first\n#EXT-X-TWITCH-LIVE-SEQUENCE:$first\n")
+            recording.elapsedOf(first)?.let { sb.append("#EXT-X-TWITCH-ELAPSED-SECS:${String.format(java.util.Locale.US, "%.3f", it + elapsedOffBy)}\n") }
             var afterAd = false
             for (seq in first..edge) {
                 val ad = adSeqs != null && seq in adSeqs
@@ -563,6 +574,23 @@ class ConsensusAdBlockerTest {
         val played = checker.played.keys
         assertTrue(played.none { it in recording.adUris })
         assertTrue(played.any { it.contains("/proxy/seg/") })
+    }
+
+    @Test
+    fun numberingCheckIsLogged() {
+        for (name in fixtures) {
+            val polls = polls(name)
+            val recording = Recording(polls)
+            assertNotNull(recording.elapsedAnchor)
+            // A standby whose numbers mean the same moments lines up...
+            val good = run(polls, StandbyWorld(recording))
+            assertEquals("$name", true, good.blocker.alignmentForTest["popout-web"])
+            assertTrue(good.log.any { it.contains("numbering check: popout-web lines up") })
+            // ...and one whose numbers are a segment off is reported.
+            val off = run(polls, StandbyWorld(recording, elapsedOffBy = 2.0))
+            assertEquals("$name", false, off.blocker.alignmentForTest["popout-web"])
+            assertTrue(off.log.filter { it.contains("numbering") }.toString(), off.log.any { it.contains("numbering check: popout-web is off by") })
+        }
     }
 
     @Test

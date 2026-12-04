@@ -69,6 +69,7 @@ import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
 import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
+import com.github.andreyasadchy.xtra.player.adblock.TwitchPlaylist
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
 import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
@@ -744,6 +745,9 @@ class ExoPlayerService : BasePlaybackService() {
                 player?.let { player ->
                     val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
                     val adFilter = if (isAdFilterEnabled()) createAdFilter(channelLogin) else null
+                    val cushionMs = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
+                        smootherBreaksCushionMs(channelLogin, adFilter, url)
+                    } else 0L
                     player.setMediaSource(
                         HlsMediaSource.Factory(
                             DefaultDataSource.Factory(
@@ -783,10 +787,7 @@ class ExoPlayerService : BasePlaybackService() {
                                     prefs().getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { offset ->
                                         // "Smoother ad breaks": a few more seconds of stream in the buffer when an ad
                                         // break starts, so finding an ad-free backup doesn't freeze the picture.
-                                        val cushion = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
-                                            AdFilterConfigStore.current.cushionMs
-                                        } else 0L
-                                        setTargetOffsetMs(offset + cushion)
+                                        setTargetOffsetMs(offset + cushionMs)
                                     }
                                 }.build())
                             }.build()
@@ -798,6 +799,43 @@ class ExoPlayerService : BasePlaybackService() {
                     player.playWhenReady = !restorePauseState || !paused
                 }
             }
+        }
+    }
+
+    /**
+     * How much further behind live to play with "Smoother ad breaks" on. With the combined method
+     * and the live archive on, it's how far Twitch's recording of the broadcast runs behind live
+     * (measured now, plus 2 s), so the recording is ready when an ad starts and the break is filled
+     * without waiting. At least the settings file's cushion, at most [MAX_CUSHION_MS].
+     */
+    private suspend fun smootherBreaksCushionMs(channelLogin: String, adFilter: PlaylistFilter, masterUrl: String): Long {
+        val minimum = AdFilterConfigStore.current.cushionMs
+        if (adFilter !is ConsensusAdBlocker || !prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)) return minimum
+        val delay = measureRecordingDelayMs(channelLogin, masterUrl)
+        val cushion = delay?.let { (it + 2_000L).coerceIn(minimum, MAX_CUSHION_MS) } ?: minimum
+        AdFilterLog.log(if (delay != null) "recording runs ${delay / 1000}s behind live: playing ${cushion / 1000}s further behind live" else "recording delay unknown (no recording?): playing ${cushion / 1000}s further behind live")
+        return cushion
+    }
+
+    /** How far the broadcast's recording (archive video) runs behind the live stream, or null if unknown. */
+    private suspend fun measureRecordingDelayMs(channelLogin: String, masterUrl: String): Long? = withContext(Dispatchers.IO) {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
+        fun fetch(url: String): String? = try {
+            client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
+        } catch (e: Exception) {
+            null
+        }
+        withTimeoutOrNull(6_000L) {
+            val liveVariant = fetch(masterUrl)?.let { ConsensusAdBlocker.parseVariants(it, masterUrl) }
+                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
+            val live = fetch(liveVariant.url)?.let { TwitchPlaylist.parse(it, liveVariant.url) } ?: return@withTimeoutOrNull null
+            val liveEnd = (live.elapsedSecs ?: return@withTimeoutOrNull null) + live.segments.sumOf { it.durationSec }
+            val archiveUrl = loadArchiveMasterUrl(channelLogin) ?: return@withTimeoutOrNull null
+            val archiveVariant = fetch(archiveUrl)?.let { ConsensusAdBlocker.parseVariants(it, archiveUrl) }
+                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
+            val recorded = fetch(archiveVariant.url)?.let { ConsensusAdBlocker.parseArchive(it, archiveVariant.url) }?.lastOrNull()
+                ?: return@withTimeoutOrNull null
+            (((liveEnd - (recorded.offsetSec + recorded.durationSec)) * 1000).toLong()).coerceAtLeast(0L)
         }
     }
 
@@ -2238,6 +2276,9 @@ class ExoPlayerService : BasePlaybackService() {
          * makes Twitch's target duration 2 s, so 90 is 3 minutes, enough for most ad breaks.
          */
         private const val AD_BREAK_STUCK_COEFFICIENT = 90.0
+
+        /** "Smoother ad breaks" plays at most this much further behind live. */
+        private const val MAX_CUSHION_MS = 30_000L
 
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
 

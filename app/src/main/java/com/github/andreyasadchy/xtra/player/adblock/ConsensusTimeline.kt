@@ -41,7 +41,7 @@ import kotlin.math.roundToLong
  */
 class ConsensusTimeline(
     private val maxWaitMs: Long = 8_000L,
-    private val windowSize: Int = 20,
+    private val windowSize: Int = 30,
     private val archiveAfterMs: Long = 3_000L,
     private val log: (String) -> Unit = {},
 ) {
@@ -135,7 +135,45 @@ class ConsensusTimeline(
         return render(out, endList)
     }
 
+    /**
+     * Checks the assumption everything rests on: that a live segment number means the same moment
+     * in every session. Twitch's elapsed seconds (`ELAPSED-SECS`, at a playlist's first segment)
+     * are compared between the first session and each other one, on playlists without ads (after
+     * an ad, Twitch's numbering can be off for a while). The result is logged once per session,
+     * and again if it changes, so it can be checked on real streams.
+     */
+    private fun checkAlignment(sources: List<Source>) {
+        val reference = sources.firstOrNull()?.snapshot?.takeIf { !it.hasAds } ?: return
+        val (refSeq, refElapsed) = reference.elapsedAnchor ?: return
+        for (source in sources.drop(1)) {
+            val snapshot = source.snapshot?.takeIf { !it.hasAds } ?: continue
+            val (seq, elapsed) = snapshot.elapsedAnchor ?: continue
+            val offBy = elapsed - (refElapsed + (seq - refSeq) * LIVE_SEGMENT_SEC)
+            val state = alignment.getOrPut(source.id) { Alignment() }
+            val aligned = abs(offBy) <= ALIGNMENT_TOLERANCE_SEC
+            state.streak = if (aligned == state.lastAligned) state.streak + 1 else 1
+            state.lastAligned = aligned
+            if (state.streak == ALIGNMENT_CHECKS && state.reported != aligned) {
+                state.reported = aligned
+                log(if (aligned) "numbering check: ${source.id} lines up with ${sources.first().id}"
+                    else "numbering check: ${source.id} is off by ${"%.1f".format(java.util.Locale.US, offBy)}s from ${sources.first().id} (segment numbers don't mean the same moment)")
+            }
+        }
+    }
+
+    private class Alignment {
+        var lastAligned: Boolean? = null
+        var streak = 0
+        var reported: Boolean? = null
+    }
+
+    private val alignment = HashMap<String, Alignment>()
+
+    /** For tests: whether each session's numbering was found to line up with the first session's. */
+    val alignmentReport: Map<String, Boolean?> get() = alignment.mapValues { it.value.reported }
+
     private fun remember(out: Output, sources: List<Source>) {
+        checkAlignment(sources)
         for (source in sources) {
             val snapshot = source.snapshot ?: continue
             if (snapshot.targetDuration > out.targetDuration) out.targetDuration = snapshot.targetDuration
@@ -413,6 +451,9 @@ class ConsensusTimeline(
         private const val PLAYED_KEPT = 400
         private const val IDLE_MS = 60_000L
         private const val LIVE_SEGMENT_SEC = 2.0
+        /** Twitch's ads can shift elapsed seconds by up to their fraction of a second. */
+        private const val ALIGNMENT_TOLERANCE_SEC = 1.0
+        private const val ALIGNMENT_CHECKS = 3
         /** Recording segments within this of a time count as at that time. */
         private const val ARCHIVE_SLACK_SEC = 0.5
     }

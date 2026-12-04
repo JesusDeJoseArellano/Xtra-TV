@@ -612,7 +612,7 @@
     <string name="ad_filter_archive">Fill ad breaks from the live archive</string>
     <string name="ad_filter_archive_summary">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
     <string name="ad_filter_cushion">Smoother ad breaks</string>
-    <string name="ad_filter_cushion_summary">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
+    <string name="ad_filter_cushion_summary">Play a little further behind live (with the combined method and the live archive on: as far as the broadcast\'s recording runs behind, up to 30 s), so ad breaks are filled without the picture waiting</string>
     <string name="ad_filter_proxy">Ad break proxy</string>
     <string name="ad_filter_proxy_summary">Only used during an ad break when no ad-free stream is found. Address of a proxy server that returns the stream\'s playlist, with $channel for the channel, e.g. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. The proxy sees which channel you watch. Empty: off.</string>
     <string name="ad_filter_config_url">Ad blocking settings file</string>

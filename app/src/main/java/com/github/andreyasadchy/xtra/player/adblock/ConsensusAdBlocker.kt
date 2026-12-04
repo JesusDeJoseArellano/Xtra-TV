@@ -155,6 +155,10 @@ class ConsensusAdBlocker(
     /** Segments no session had (left out), for tests. */
     internal val leftOutForTest: Long get() = synchronized(lock) { timeline.leftOut }
 
+    /** Segments played from the recording, and the numbering check's results, for tests. */
+    internal val fromArchiveForTest: Long get() = synchronized(lock) { timeline.fromArchive }
+    internal val alignmentForTest: Map<String, Boolean?> get() = synchronized(lock) { timeline.alignmentReport }
+
     init {
         settings.standbyTypes.distinct().forEach { (playerType, platform) -> standbys.add(Standby(playerType, platform)) }
     }
