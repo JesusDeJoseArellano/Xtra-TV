@@ -11,24 +11,35 @@ import kotlin.math.abs
 
 /**
  * Keeps Twitch's stitched ads out of a live stream, the way TwitchAdSolutions' "vaft" script does,
- * rebuilt for ExoPlayer on Android TV.
+ * rebuilt for ExoPlayer on Android TV. No ad segment is ever handed to the player: at worst the
+ * picture waits until the ad is over.
  *
- * - A media playlist has an ad break when it contains Twitch's ad marker ("stitched").
- * - During an ad break the same quality is loaded from backup player types (embed, popout, then
- *   Android autoplay), each with its own playback access token. The first one without ads is used.
- * - A backup's multivariant playlist (its token session) is kept and reused only while it stays
- *   ad-free. As soon as it shows ads it's thrown away and a fresh token is requested, so a session
- *   that Twitch has flagged for ads isn't kept around.
+ * - Ads are found per segment. Twitch titles every segment: "live" for the stream, the ad's source
+ *   and ID ("DCM|…", "Amazon|…") for an ad. While the playlist carries Twitch's ad marker
+ *   ("stitched"), every segment not titled "live" counts as an ad; without the marker, only
+ *   segments with an ad title do (Twitch can drop the marker while ad segments are still listed).
+ * - If the newest segments of Twitch's own playlist are live, the ads in it are behind the live
+ *   edge (the break has ended, or is announced but hasn't started): the stream keeps playing from
+ *   Twitch's playlist with the ad segments cut out. Twitch keeps the marker for 20-30 seconds after
+ *   the last ad, so this returns to full quality that much sooner. Low latency prefetch is left out
+ *   while the marker is there, since an ad's first segments are listed as prefetch first.
+ * - When the newest segments are ads, the same quality is loaded from backup player types, each
+ *   with its own playback access token, and the first whose newest segments are live is used.
+ * - A backup whose stream has ads is kept and checked again on the next refresh, instead of being
+ *   replaced with a new access token: a new token is a new viewer session, which Twitch gives an
+ *   ad of its own, so replacing ad-laden sessions over and over never gets an ad-free one. A
+ *   session is replaced after [SESSION_HOLD_MS] of ads; the 360p types (autoplay,
+ *   picture-by-picture) are kept for the whole break.
+ * - Backup types: embed, popout, mobile_web (full quality), then Android autoplay and
+ *   picture-by-picture (360p). At the start of a stream (pre-rolls), the PlayStation player
+ *   (site on platform ps4) is tried as well; it is ad-free on pre-rolls but not on mid-rolls.
  * - Backups are matched to the quality being watched by name, then resolution and frame rate,
- *   then the closest resolution.
- * - If every backup has ads, the ad segments (#EXTINF without ",live") are cut out of Twitch's
- *   playlist instead, and low latency prefetch is turned off so ad segments can't sneak in.
+ *   then the closest resolution. A lower quality is used when it's the only ad-free one.
+ * - The backup search runs in the background and a playlist refresh waits for it at most
+ *   [searchBudgetMs], so slow token requests can't empty the player's small live buffer.
+ * - If nothing ad-free is found, the ad segments are cut out of Twitch's playlist.
  * - During a pre-roll, one ad segment per refresh is requested in the background (and thrown
  *   away), like vaft does, so Twitch counts the pre-roll as played and ends it sooner.
- * - The search for a backup runs in the background and a playlist refresh waits for it at most
- *   [searchBudgetMs]. Slow token requests then can't hold up the player's playlist refresh (and
- *   empty its small live buffer). Until the search finishes, the ad segments are cut out, and its
- *   result (cached tokens, the backup that worked) makes the next refresh fast.
  *
  * [PlaylistStitcher] turns all of this into one continuous playlist, so the player doesn't
  * stall or replay when switching between Twitch's stream and a backup.
@@ -40,12 +51,14 @@ import kotlin.math.abs
  * platform and player type (with a new access token), or null on failure
  * @param onAdBreak called when an ad break starts (true) or ends (false)
  * @param searchBudgetMs how long a playlist refresh waits for the backup search
+ * @param clock milliseconds, for tests
  */
 class TwitchAdFilter(
     private val fetchText: (url: String) -> String?,
     private val loadBackupMasterUrl: (platform: String, playerType: String) -> String?,
     private val onAdBreak: (Boolean) -> Unit,
     private val searchBudgetMs: Long = SEARCH_BUDGET_MS,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
 
     class Variant(
@@ -57,17 +70,31 @@ class TwitchAdFilter(
         val url: String,
     )
 
-    private class Clean(val text: String, val url: String, val source: String, val exact: Boolean)
+    /** What a media playlist holds: whether it has ads, how many ad segments, and how many live segments end it. */
+    class PlaylistInfo(val ads: Boolean, val adSegments: Int, val liveTail: Int) {
+        /** No ads, or the ads are behind at least [MIN_LIVE_TAIL] live segments at the end. */
+        val playable get() = !ads || liveTail >= MIN_LIVE_TAIL
+    }
+
+    private class Clean(val text: String, val url: String, val source: String, val exact: Boolean, val adsPresent: Boolean)
+
+    /** A backup player type's multivariant playlist, i.e. its access token (viewer session). */
+    private class Session(val variants: List<Variant>, val createdAt: Long) {
+        /** Since when its stream has had ads, or null while it's ad-free. */
+        @Volatile
+        var adSince: Long? = null
+    }
 
     private val lock = Any()
+    private val createdAt = clock()
 
     @Volatile
     private var primary: List<Variant> = emptyList()
 
-    /** Multivariant playlists of backup player types, kept while they are ad-free. */
-    private val backups = ConcurrentHashMap<String, Pair<List<Variant>, Long>>()
+    /** Sessions of the backup types, by [id]. */
+    private val sessions = ConcurrentHashMap<String, Session>()
 
-    /** When each backup type may ask for a new access token again, after its last one had ads. */
+    /** When each backup type may ask for a new access token again, after a failed request. */
     private val retryAt = ConcurrentHashMap<String, Long>()
 
     /** The backup that was ad-free last time; tried first on the next refresh. */
@@ -94,9 +121,9 @@ class TwitchAdFilter(
     fun onMediaPlaylist(text: String, url: String): String {
         val target = primary.find { it.url == url }
         val key = target?.name?.takeIf { it.isNotEmpty() } ?: url.substringBefore('?')
-        val hasAds = text.contains(AD_SIGNIFIER)
-        reportAdBreak(hasAds)
-        if (!hasAds) {
+        val info = analyze(text)
+        reportAdBreak(info.ads)
+        if (!info.ads) {
             synchronized(lock) {
                 val stitcher = stitchers[key]
                 if (stitcher == null) {
@@ -106,13 +133,28 @@ class TwitchAdFilter(
                 return stitcher.update(text, url, SOURCE_PRIMARY, false)
             }
         }
-        if (!isMidroll(text)) {
+        val midroll = isMidroll(text)
+        if (!midroll && info.adSegments > 0) {
             requestOneAdSegment(text, url)
         }
-        val clean = try {
-            cleanPlaylist(key, target)
-        } catch (e: Exception) {
+        // Stream starts count as pre-rolls: Twitch often labels the ad right after opening a channel a mid-roll.
+        val preroll = !midroll || now() - createdAt < COLD_START_MS
+        val clean = if (info.playable) {
+            // Twitch's own stream is live at its newest segments. If no ad has been listed yet, one is
+            // coming: start looking for a backup now so it's ready when the ad reaches the live edge.
+            if (info.adSegments == 0) {
+                try {
+                    startSearch(key, target, preroll)
+                } catch (e: Exception) {
+                }
+            }
             null
+        } else {
+            try {
+                cleanPlaylist(key, target, preroll)
+            } catch (e: Exception) {
+                null
+            }
         }
         synchronized(lock) {
             val stitcher = stitchers.getOrPut(key) {
@@ -123,9 +165,9 @@ class TwitchAdFilter(
                 }
             }
             return if (clean != null) {
-                stitcher.update(clean.text, clean.url, clean.source, false)
+                stitcher.update(clean.text, clean.url, clean.source, clean.adsPresent)
             } else {
-                // No ad-free backup right now: keep Twitch's stream with the ad segments cut out.
+                // Twitch's stream with the ad segments cut out.
                 stitcher.update(text, url, SOURCE_PRIMARY, true)
             }
         }
@@ -140,6 +182,8 @@ class TwitchAdFilter(
                 requestedAds.clear()
                 retryAt.clear()
                 searches.clear()
+                // Sessions that had ads in this break aren't kept for the next one.
+                sessions.values.removeIf { it.adSince != null }
             }
             onAdBreak(ads)
         }
@@ -164,15 +208,20 @@ class TwitchAdFilter(
         }
     }
 
+    /** Starts a backup search for this quality unless one is already running. */
+    private fun startSearch(key: String, target: Variant?, preroll: Boolean): Future<Clean?>? {
+        return searches.compute(key) { _, running ->
+            running?.takeUnless { it.isDone } ?: searchPool.submit(Callable { searchBackups(target, preroll) })
+        }
+    }
+
     /**
-     * An ad-free playlist from a backup player type, or null if none was found within
+     * A playable playlist from a backup player type, or null if none was found within
      * [searchBudgetMs]. A search that runs longer keeps going in the background; the next refresh
-     * starts a new one, which is quick because the tokens and the working backup are cached by then.
+     * starts a new one, which is quick because the sessions and the working backup are known by then.
      */
-    private fun cleanPlaylist(key: String, target: Variant?): Clean? {
-        val search = searches.compute(key) { _, running ->
-            running?.takeUnless { it.isDone } ?: searchPool.submit(Callable { searchBackups(target) })
-        } ?: return null
+    private fun cleanPlaylist(key: String, target: Variant?, preroll: Boolean): Clean? {
+        val search = startSearch(key, target, preroll) ?: return null
         return try {
             search.get(searchBudgetMs, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
@@ -181,21 +230,22 @@ class TwitchAdFilter(
     }
 
     /**
-     * Tries the backup that worked last time first, then the others at the same time. Returns
-     * the first one with the same quality as soon as it's found; otherwise, once all are done,
-     * the first ad-free one in the order of [BACKUP_TYPES] (a lower quality beats cutting out ads,
-     * which leaves the player waiting with nothing to play).
+     * Tries the backup that worked last time first, then the others at the same time. Returns an
+     * ad-free one with the same quality as soon as it's found; otherwise, once all are done, the
+     * best playable one: same quality first, then without ads at all, then the order of the types
+     * (a lower quality beats cutting out ads, which leaves the player waiting with nothing to play).
      */
-    private fun searchBackups(target: Variant?): Clean? {
+    private fun searchBackups(target: Variant?, preroll: Boolean): Clean? {
+        val types = backupTypes(preroll)
         val found = mutableListOf<Clean>()
-        val good = lastGoodType?.let { good -> BACKUP_TYPES.find { it.first == good } }
+        val good = lastGoodType?.let { good -> types.find { id(it) == good } }
         if (good != null) {
             tryBackup(good, target)?.let { result ->
-                if (result.exact) return result
+                if (result.exact && !result.adsPresent) return result
                 found.add(result)
             }
         }
-        val others = BACKUP_TYPES.filter { it != good }
+        val others = types.filter { it != good }
         val completion = ExecutorCompletionService<Clean?>(searchPool)
         others.forEach { entry -> completion.submit { tryBackup(entry, target) } }
         repeat(others.size) {
@@ -205,55 +255,70 @@ class TwitchAdFilter(
                 null
             }
             if (result != null) {
-                if (result.exact) {
+                if (result.exact && !result.adsPresent) {
                     lastGoodType = result.source
                     return result
                 }
                 found.add(result)
             }
         }
-        val best = found.minByOrNull { result -> BACKUP_TYPES.indexOfFirst { it.first == result.source } }
-        lastGoodType = best?.source
+        val best = found.minWithOrNull(
+            compareBy<Clean>({ if (it.exact) 0 else 1 }, { if (it.adsPresent) 1 else 0 }, { result -> types.indexOfFirst { id(it) == result.source } })
+        )
+        if (best != null) {
+            lastGoodType = best.source
+        }
         return best
     }
 
     /**
-     * The backup's playlist if it has no ads. A kept multivariant playlist whose stream now has
-     * ads is dropped and a fresh one (new access token) is tried once. If a fresh one has ads
-     * too, that type waits [FRESH_RETRY_MS] before asking for another token, so an ad break
-     * where every backup has ads doesn't send a burst of token requests on every refresh
-     * (the ad segments are cut out meanwhile).
+     * The backup's playlist if its newest segments are live. An ad-laden session is kept (see the
+     * class description) until it has had ads for longer than its hold time.
      */
     private fun tryBackup(entry: Pair<String, String>, target: Variant?): Clean? {
-        val (playerType, platform) = entry
-        repeat(2) {
-            val cached = backups[playerType]?.takeIf { now() - it.second < BACKUP_MAX_AGE_MS }?.first
-            if (cached == null && now() < (retryAt[playerType] ?: 0L)) return null
-            val variants = cached ?: freshBackup(playerType, platform) ?: return null
-            val pick = pickVariant(variants, target)
-            val text = pick?.let { fetchText(it.url) }
-            if (pick != null && text != null && !text.contains(AD_SIGNIFIER)) {
-                return Clean(text, pick.url, playerType, isSameQuality(pick, target))
-            }
-            backups.remove(playerType)
-            if (cached == null) {
-                retryAt[playerType] = now() + FRESH_RETRY_MS
-                return null
-            }
+        val id = id(entry)
+        val session = sessions[id]?.takeIf { now() - it.createdAt < SESSION_MAX_AGE_MS }
+            ?: newSession(entry)
+            ?: return null
+        val pick = pickVariant(session.variants, target)
+        val text = pick?.let { fetchText(it.url) }
+        if (pick == null || text == null) {
+            sessions.remove(id, session)
+            retryAt[id] = now() + FRESH_RETRY_MS
+            return null
+        }
+        val info = analyze(text)
+        if (info.playable) {
+            session.adSince = null
+            return Clean(text, pick.url, id, isSameQuality(pick, target), info.ads)
+        }
+        val since = session.adSince ?: now().also { session.adSince = it }
+        if (now() - since >= holdTime(entry.first)) {
+            sessions.remove(id, session)
         }
         return null
     }
 
-    private fun freshBackup(playerType: String, platform: String): List<Variant>? {
+    private fun newSession(entry: Pair<String, String>): Session? {
+        val id = id(entry)
+        if (now() < (retryAt[id] ?: 0L)) return null
+        val (playerType, platform) = entry
         val variants = loadBackupMasterUrl(platform, playerType)?.let { masterUrl ->
             fetchText(masterUrl)?.let { parseVariants(it, masterUrl) }
         }?.takeIf { it.isNotEmpty() }
         if (variants == null) {
-            retryAt[playerType] = now() + FRESH_RETRY_MS
+            retryAt[id] = now() + FRESH_RETRY_MS
             return null
         }
-        backups[playerType] = variants to now()
-        return variants
+        return Session(variants, now()).also { sessions[id] = it }
+    }
+
+    private fun holdTime(playerType: String): Long {
+        return if (playerType in WHOLE_BREAK_TYPES) Long.MAX_VALUE else SESSION_HOLD_MS
+    }
+
+    private fun backupTypes(preroll: Boolean): List<Pair<String, String>> {
+        return if (preroll) listOf(PREROLL_TYPE) + BACKUP_TYPES else BACKUP_TYPES
     }
 
     private fun isSameQuality(pick: Variant, target: Variant?): Boolean {
@@ -262,13 +327,26 @@ class TwitchAdFilter(
                 (target.resolution != null && pick.resolution == target.resolution)
     }
 
-    private fun now() = System.nanoTime() / 1_000_000
+    private fun now() = clock()
 
     companion object {
         const val AD_SIGNIFIER = "stitched"
         private const val SOURCE_PRIMARY = "primary"
-        private const val BACKUP_MAX_AGE_MS = 10 * 60 * 1000L
+
+        /** Live segments that must end a playlist with ads for it to be played (with the ads cut out). */
+        const val MIN_LIVE_TAIL = 2
+
+        /** A backup session older than this gets a new access token. */
+        private const val SESSION_MAX_AGE_MS = 10 * 60 * 1000L
+
+        /** How long a full quality backup session with ads is kept before it gets a new access token. */
+        const val SESSION_HOLD_MS = 60_000L
+
+        /** Wait after a failed access token or playlist request before asking again. */
         private const val FRESH_RETRY_MS = 6_000L
+
+        /** An ad this soon after the stream was opened is treated as a pre-roll. */
+        private const val COLD_START_MS = 90_000L
 
         /**
          * How long a playlist refresh waits for the backup search. Long enough for the usual
@@ -288,7 +366,51 @@ class TwitchAdFilter(
         }
 
         /** Player types tried for an ad-free copy, in order of preference (player type, platform). */
-        private val BACKUP_TYPES = listOf("embed" to "web", "popout" to "web", "autoplay" to "android")
+        private val BACKUP_TYPES = listOf(
+            "embed" to "web",
+            "popout" to "web",
+            "mobile_web" to "web",
+            "autoplay" to "android",
+            "picture-by-picture" to "web",
+        )
+
+        /**
+         * Twitch's PlayStation player: measured ad-free at full quality on 41 of 41 channels with a
+         * pre-roll (2026-11-26) while every web player type got the ad. It gets mid-rolls, so it's
+         * only tried on pre-rolls.
+         */
+        private val PREROLL_TYPE = "site" to "ps4"
+
+        /** 360p types whose sessions are kept for the whole break, however long they have ads. */
+        private val WHOLE_BREAK_TYPES = setOf("autoplay", "picture-by-picture")
+
+        private fun id(entry: Pair<String, String>) = entry.first + "-" + entry.second
+
+        /** Ad titles look like "DCM|<id>" or "Amazon|<id>"; the stream's own segments are titled "live". */
+        private val AD_TITLE = Regex("^[A-Za-z][\\w.-]*\\|")
+
+        fun isAdTitle(title: String): Boolean {
+            return !title.startsWith("live", true) && AD_TITLE.containsMatchIn(title)
+        }
+
+        fun analyze(text: String): PlaylistInfo {
+            val marker = text.contains(AD_SIGNIFIER)
+            var adSegments = 0
+            var liveTail = 0
+            for (rawLine in text.lineSequence()) {
+                val line = rawLine.trim()
+                if (!line.startsWith("#EXTINF:")) continue
+                val title = line.substringAfter(',', "").trim()
+                val isAd = if (marker) title != "live" else isAdTitle(title)
+                if (isAd) {
+                    adSegments++
+                    liveTail = 0
+                } else {
+                    liveTail++
+                }
+            }
+            return PlaylistInfo(marker || adSegments > 0, adSegments, liveTail)
+        }
 
         /** Same name, else same resolution (and frame rate if possible), else the closest resolution. */
         fun pickVariant(variants: List<Variant>, target: Variant?): Variant? {
