@@ -63,6 +63,8 @@ class TvRemoteTest {
             launchApp()
         }
         waitFor("the Live list") { device.hasObject(channelCard(0)) }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        device.waitForIdle(2_000)
     }
 
     private fun applyTestSettings() {
@@ -76,6 +78,8 @@ class TvRemoteTest {
     }
 
     private fun launchApp() {
+        // Like a TV used with its remote: not in touch mode (where focus only shows after the first key press)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         scenario = ActivityScenario.launch(
             Intent(app, MainActivity::class.java)
                 .setAction(Intent.ACTION_MAIN)
