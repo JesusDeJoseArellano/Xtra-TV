@@ -213,6 +213,8 @@ private fun backToTabs(focused: View, event: KeyEvent): Boolean {
  * row. Returns false to let the move happen normally.
  */
 private fun keepInPage(focused: View, direction: Int): Boolean {
+    // Text fields use Left / Right to move the cursor
+    if (focused is android.widget.EditText) return false
     var list: RecyclerView? = null
     var parent = focused.parent
     while (parent is View) {

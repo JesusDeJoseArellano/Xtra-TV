@@ -497,6 +497,19 @@ class TwitchAdFilterTest {
     }
 
     @Test
+    fun targetDurationRecoversAfterTheArchive() {
+        // Xtra's playlist parser turns a target duration under 10 s into 2 s refreshes; one archive
+        // fill (10 s segments) must not leave the stream refreshing every 10 s afterwards.
+        val stitcher = PlaylistStitcher()
+        stitcher.update(media(0, (0..2).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)
+        val archive = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:7\n" + pdt(3) + "\n#EXTINF:10.000,live\nhttps://vod/7.ts\n"
+        assertEquals("10", tag(stitcher.update(archive, "https://vod/index-dvr.m3u8", "archive", false), "#EXT-X-TARGETDURATION"))
+        val out = stitcher.update(media(10, (8..10).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)
+        assertTrue(out.contains("https://vod/7.ts"))
+        assertEquals("6", tag(out, "#EXT-X-TARGETDURATION"))
+    }
+
+    @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)
         stitcher.update(media(0, (0..3).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)
