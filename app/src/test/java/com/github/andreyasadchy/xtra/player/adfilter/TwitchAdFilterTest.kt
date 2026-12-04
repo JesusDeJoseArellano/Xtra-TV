@@ -111,6 +111,328 @@ class TwitchAdFilterTest {
         assertEquals("https://seg/a8.ts", lines.drop(lines.indexOf("#EXT-X-DISCONTINUITY")).first { !it.startsWith("#") })
     }
 
+    private val backupMasterUrl = "https://usher.ttvnw.net/api/v2/channel/hls/test.m3u8?backup"
+    private val backup360 = "https://video-weaver.test.hls.ttvnw.net/v1/playlist/backup360.m3u8"
+
+    private fun master360() = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,VIDEO=\"360p30\",FRAME-RATE=30.000\n$backup360\n"
+
+    private fun cleanStart() = media(100, (0..4).map { Triple(it, "https://seg/a$it.ts", "live") })
+    private fun adsAt(seq: Long, from: Int) = media(seq, (from..from + 2).map { Triple(it, "https://seg/a$it.ts", "live") } + (from + 3..from + 5).map { Triple(it, "https://seg/ad$it.ts", "Amazon") }, ads = true)
+
+    @Test
+    fun slowBackupSearchDoesNotHoldUpTheRefresh() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val texts = mapOf(backupMasterUrl to master("720p60" to backup720), backup720 to media(900, (5..9).map { Triple(it, "https://seg/b$it.ts", "live") }))
+        val filter = TwitchAdFilter(
+            fetchText = { texts[it] },
+            loadBackupMasterUrl = { _, type -> if (type == "embed") { release.await(); backupMasterUrl } else null },
+            onAdBreak = {},
+            searchBudgetMs = 200,
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+
+        val started = System.nanoTime()
+        val out = filter.onMediaPlaylist(adsAt(102, 2), primary720)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("refresh waited ${waitedMs}ms", waitedMs < 1_000)
+        // No backup yet: the ads are cut out.
+        assertFalse(out.contains("https://seg/ad"))
+        assertFalse(out.contains("https://seg/b"))
+
+        // The token request finishes in the background; the next refresh uses the backup.
+        release.countDown()
+        Thread.sleep(300)
+        val out2 = filter.onMediaPlaylist(adsAt(103, 3), primary720)
+        assertTrue(out2.contains("https://seg/b9.ts"))
+        assertFalse(out2.contains("https://seg/ad"))
+    }
+
+    @Test
+    fun lowerQualityAdFreeBackupIsKeptOnEveryRefresh() {
+        // Only the autoplay backup (360p) is ad-free; embed and popout have ads.
+        val embedMaster = "https://usher.ttvnw.net/embed.m3u8"
+        val embedMedia = "https://video-weaver.test.hls.ttvnw.net/v1/playlist/embed720.m3u8"
+        var backupRefresh = 0
+        val filter = TwitchAdFilter(
+            fetchText = { url ->
+                when (url) {
+                    backupMasterUrl -> master360()
+                    backup360 -> { backupRefresh++; media(900L + backupRefresh, (4 + backupRefresh..8 + backupRefresh).map { Triple(it, "https://seg/b$it.ts", "live") }) }
+                    embedMaster -> master("720p60" to embedMedia)
+                    embedMedia -> adsAt(500, 0)
+                    else -> null
+                }
+            },
+            loadBackupMasterUrl = { _, type -> when (type) { "autoplay" -> backupMasterUrl; "embed" -> embedMaster; else -> null } },
+            onAdBreak = {},
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val outs = (0..2).map { filter.onMediaPlaylist(adsAt(102L + it, 2 + it), primary720) }
+        // Every refresh during the break gets the 360p backup; none falls back to cutting out ads.
+        assertEquals(listOf(true, true, true), outs.map { it.contains("https://seg/b") })
+        assertEquals((5..11).map { "b$it" }.map { "https://seg/$it.ts" }, uris(outs[2]).filter { it.contains("/b") })
+        assertEquals(1, outs[2].lines().count { it == "#EXT-X-DISCONTINUITY" })
+    }
+
+    @Test
+    fun sameQualityBackupIsUsedWithoutWaitingForSlowerOnes() {
+        val popoutGate = java.util.concurrent.CountDownLatch(1)
+        val texts = mapOf(backupMasterUrl to master("720p60" to backup720), backup720 to media(900, (5..9).map { Triple(it, "https://seg/b$it.ts", "live") }))
+        val filter = TwitchAdFilter(
+            fetchText = { texts[it] },
+            loadBackupMasterUrl = { _, type ->
+                when (type) {
+                    "embed" -> backupMasterUrl
+                    else -> { popoutGate.await(5, java.util.concurrent.TimeUnit.SECONDS); null }
+                }
+            },
+            onAdBreak = {},
+            searchBudgetMs = 1_500,
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val started = System.nanoTime()
+        val out = filter.onMediaPlaylist(adsAt(102, 2), primary720)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        popoutGate.countDown()
+        assertTrue(out.contains("https://seg/b9.ts"))
+        assertTrue("refresh waited ${waitedMs}ms", waitedMs < 1_000)
+    }
+
+    @Test
+    fun adSegmentsAreFoundPerSegment() {
+        // Marker: everything not titled "live" is an ad.
+        val marked = TwitchAdFilter.analyze(adsAt(100, 0))
+        assertTrue(marked.ads)
+        assertEquals(3, marked.adSegments)
+        assertEquals(0, marked.liveTail)
+        // No marker, but ad-titled segments left over at the end of a break: still ads.
+        val leftover = TwitchAdFilter.analyze(media(100, (0..2).map { Triple(it, "https://seg/a$it.ts", "live") } + listOf(Triple(3, "https://seg/ad3.ts", "DCM|12345"))))
+        assertTrue(leftover.ads)
+        assertEquals(1, leftover.adSegments)
+        // No marker and nothing ad-titled: a normal playlist, whatever the other titles are.
+        val normal = TwitchAdFilter.analyze(media(100, (0..2).map { Triple(it, "https://seg/a$it.ts", "live") } + listOf(Triple(3, "https://seg/a3.ts", ""))))
+        assertFalse(normal.ads)
+        assertTrue(TwitchAdFilter.isAdTitle("Amazon|abc-123"))
+        assertFalse(TwitchAdFilter.isAdTitle("live"))
+    }
+
+    @Test
+    fun leftoverAdSegmentsWithoutMarkerAreCutOut() {
+        val filter = TwitchAdFilter({ null }, { _, _ -> null }, {})
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        val text = media(100, (0..2).map { Triple(it, "https://seg/a$it.ts", "live") } + listOf(Triple(3, "https://seg/ad3.ts", "DCM|12345")) + (4..5).map { Triple(it, "https://seg/a$it.ts", "live") })
+        val out = filter.onMediaPlaylist(text, primary720)
+        assertFalse(out.contains("https://seg/ad"))
+        assertEquals(listOf("a0", "a1", "a2", "a4", "a5").map { "https://seg/$it.ts" }, uris(out))
+    }
+
+    @Test
+    fun breakTailPlaysTwitchStreamWithoutPrefetch() {
+        // The marker is still there, but the ads are behind two live segments: no backup needed.
+        var tokenRequests = 0
+        val filter = TwitchAdFilter({ null }, { _, _ -> tokenRequests++; null }, {})
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val tail = media(103, (3..4).map { Triple(it, "https://seg/a$it.ts", "live") } + (5..6).map { Triple(it, "https://seg/ad$it.ts", "Amazon|1") } + (7..8).map { Triple(it, "https://seg/a$it.ts", "live") }, prefetch = listOf("https://seg/p9.ts"), ads = true)
+        val out = filter.onMediaPlaylist(tail, primary720)
+        assertEquals(listOf("a0", "a1", "a2", "a3", "a4", "a7", "a8").map { "https://seg/$it.ts" }, uris(out))
+        assertFalse(out.contains("https://seg/p9.ts"))
+        assertEquals(0, tokenRequests)
+    }
+
+    @Test
+    fun adLadenBackupSessionIsKeptUntilItsAdEnds() {
+        // Every backup has ads at first. A new token would be a new viewer session with its own
+        // ad, so the sessions are kept and checked again; autoplay's ad ends and it's used.
+        var now = 1_000_000L
+        val autoplayMaster = "https://usher.ttvnw.net/autoplay.m3u8"
+        var autoplayPolls = 0
+        val tokens = mutableMapOf<String, Int>()
+        val filter = TwitchAdFilter(
+            fetchText = { url ->
+                when (url) {
+                    autoplayMaster -> master360()
+                    backup360 -> {
+                        autoplayPolls++
+                        if (autoplayPolls < 3) adsAt(500L + autoplayPolls, autoplayPolls) else media(600, (6..10).map { Triple(it, "https://seg/b$it.ts", "live") })
+                    }
+                    backupMasterUrl -> master("720p60" to backup720)
+                    backup720 -> adsAt(700, 0)
+                    else -> null
+                }
+            },
+            loadBackupMasterUrl = { _, type ->
+                tokens[type] = (tokens[type] ?: 0) + 1
+                if (type == "autoplay") autoplayMaster else backupMasterUrl
+            },
+            onAdBreak = {},
+            clock = { now },
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        val outs = (0..2).map {
+            now += 2_000
+            filter.onMediaPlaylist(adsAt(102L + it, 2 + it), primary720).replace("#EXT-X-MEDIA-SEQUENCE", "")
+        }
+        // One token per type for the whole break so far, and no ad segment ever reached the output.
+        assertTrue(tokens.toString(), tokens.values.all { it == 1 })
+        assertTrue(outs.none { it.contains("https://seg/ad") })
+        assertTrue(outs[2].contains("https://seg/b10.ts"))
+    }
+
+    @Test
+    fun fullQualityAdLadenSessionIsReplacedAfterItsHoldTime() {
+        var now = 1_000_000L
+        var tokens = 0
+        val filter = TwitchAdFilter(
+            fetchText = { url -> when (url) { backupMasterUrl -> master("720p60" to backup720); backup720 -> adsAt(700, 0); else -> null } },
+            loadBackupMasterUrl = { _, type -> if (type == "embed") { tokens++; backupMasterUrl } else null },
+            onAdBreak = {},
+            clock = { now },
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        fun poll(i: Int) { now += 2_000; filter.onMediaPlaylist(adsAt(102L + i, 2 + i), primary720) }
+        (0..9).forEach { poll(it) } // 20 s
+        assertEquals(1, tokens)
+        now += TwitchAdFilter.SESSION_HOLD_MS
+        poll(10) // held for longer than the hold time: dropped
+        poll(11) // a new session
+        assertEquals(2, tokens)
+    }
+
+    @Test
+    fun playStationPlayerIsTriedOnPrerollsOnly() {
+        var now = 1_000_000L
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val filter = TwitchAdFilter({ null }, { platform, type -> asked.add("$type-$platform"); null }, {}, clock = { now })
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        filter.onMediaPlaylist(adsAt(102, 2).replace("CLASS=", "X-TV-TWITCH-AD-ROLL-TYPE=\"PREROLL\",CLASS="), primary720)
+        assertTrue(asked.toString(), "site-ps4" in asked)
+        // A mid-roll long after the stream started.
+        val later = TwitchAdFilter({ null }, { platform, type -> asked.add("later:$type-$platform"); null }, {}, clock = { now })
+        now += 10 * 60 * 1000L
+        later.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        later.onMediaPlaylist(cleanStart(), primary720)
+        later.onMediaPlaylist(adsAt(102, 2).replace("CLASS=", "X-TV-TWITCH-AD-ROLL-TYPE=\"MIDROLL\",CLASS="), primary720)
+        assertFalse(asked.toString(), "later:site-ps4" in asked)
+        assertTrue(asked.toString(), "later:autoplay-android" in asked)
+    }
+
+    /** Adds Twitch's broadcast offset of the first segment (time index [first] is 1000 s + 2 s per index). */
+    private fun withElapsed(text: String, first: Int) = text.replaceFirst("#EXT-X-TWITCH", "#EXT-X-TWITCH").let {
+        it.replace(Regex("(#EXT-X-MEDIA-SEQUENCE:\\d+\n)"), "$1#EXT-X-TWITCH-ELAPSED-SECS:${1000 + first * 2}.000\n")
+    }
+
+    @Test
+    fun adBreakWithoutBackupIsFilledFromTheLiveArchive() {
+        val archiveMaster = "https://usher.ttvnw.net/vod/v2/123.m3u8"
+        val archive720 = "https://d1.cloudfront.net/abc_test_123/720p60/index-dvr.m3u8"
+        // The archive has recorded the broadcast up to 1040 s: 10 s segments 0.ts .. 103.ts.
+        val archiveText = buildString {
+            append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:0.000\n")
+            for (k in 0..103) append("#EXTINF:10.000,\n$k.ts\n")
+        }
+        val lines = mutableListOf<String>()
+        val filter = TwitchAdFilter(
+            fetchText = { url ->
+                when (url) {
+                    archiveMaster -> "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,VIDEO=\"720p60\",FRAME-RATE=60.000\n$archive720\n"
+                    archive720 -> archiveText
+                    else -> null
+                }
+            },
+            loadBackupMasterUrl = { _, _ -> null },
+            onAdBreak = {},
+            loadArchiveMasterUrl = { archiveMaster },
+            log = { synchronized(lines) { lines.add(it) } },
+        )
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(withElapsed(cleanStart(), 0), primary720)
+        filter.onMediaPlaylist(withElapsed(adsAt(102, 2), 2), primary720) // finds the archive in the background
+        Thread.sleep(300)
+        val out = filter.onMediaPlaylist(withElapsed(adsAt(103, 3), 3), primary720)
+        assertFalse(out.contains("https://seg/ad"))
+        // Live played up to time index 4 (1008-1010 s); the archive continues with what was recorded after it.
+        val archived = uris(out).filter { it.startsWith("https://d1.cloudfront.net/") }
+        assertEquals(listOf(101, 102, 103).map { "https://d1.cloudfront.net/abc_test_123/720p60/$it.ts" }, archived)
+        assertEquals(uris(out).indexOf(archived.first()), uris(out).indexOf("https://seg/a4.ts") + 1)
+        // Archive segments are played at the time they were live.
+        assertTrue(out.contains("#EXT-X-PROGRAM-DATE-TIME:" + kotlin.time.Instant.fromEpochMilliseconds(t0 + 10_000)))
+        assertTrue(lines.toString(), lines.any { it.contains("archive 720p60") && it.contains("behind live") })
+        // Ads over: back to live.
+        val after = filter.onMediaPlaylist(withElapsed(media(120, (20..24).map { Triple(it, "https://seg/a$it.ts", "live") }), 20), primary720)
+        assertEquals("https://seg/a24.ts", uris(after).last())
+        assertTrue(lines.toString(), lines.any { it.startsWith("ad break over") && it.contains("archive") })
+    }
+
+    @Test
+    fun archiveFillCanBeTurnedOff() {
+        var asked = false
+        val filter = TwitchAdFilter({ null }, { _, _ -> null }, {}, config = AdFilterConfig(archiveFill = false), loadArchiveMasterUrl = { asked = true; null })
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        filter.onMediaPlaylist(adsAt(102, 2), primary720)
+        Thread.sleep(200)
+        assertFalse(asked)
+    }
+
+    @Test
+    fun configFileInTheRepositoryMatchesTheDefaults() {
+        val file = listOf(java.io.File("../adfilter-config.json"), java.io.File("adfilter-config.json"), java.io.File("/home/claude/xtra-tv/adfilter-config.json")).first { it.exists() }
+        assertEquals(AdFilterConfig.DEFAULT, AdFilterConfig.parse(file.readText()))
+    }
+
+    @Test
+    fun brokenConfigValuesKeepTheirDefaults() {
+        assertEquals(null, AdFilterConfig.parse("not json"))
+        val config = AdFilterConfig.parse("""{"adSignifiers": [], "adTitlePattern": "li", "backupTypes": [["embed"]], "sessionHoldMs": 5, "minLiveTail": "2", "archiveFill": false, "searchBudgetMs": 1500, "unknown": 1}""")!!
+        val d = AdFilterConfig.DEFAULT
+        assertEquals(d.adSignifiers, config.adSignifiers)
+        assertEquals(d.adTitlePattern, config.adTitlePattern) // would match "live"
+        assertEquals(d.backupTypes, config.backupTypes)
+        assertEquals(d.sessionHoldMs, config.sessionHoldMs)
+        assertEquals(d.minLiveTail, config.minLiveTail)
+        assertEquals(false, config.archiveFill)
+        assertEquals(1500L, config.searchBudgetMs)
+    }
+
+    @Test
+    fun configChangesWhatIsTriedAndWhatCountsAsAnAd() {
+        val config = AdFilterConfig(adSignifiers = listOf("new-ad-marker"), backupTypes = listOf("custom" to "web"), prerollTypes = emptyList())
+        assertTrue(TwitchAdFilter.analyze(media(1, listOf(Triple(0, "u", "live"))) + "#EXT-X-DATERANGE:CLASS=\"new-ad-marker\"\n", config).ads)
+        assertFalse(TwitchAdFilter.analyze(adsAt(1, 0).replace("Amazon", "live"), config).ads)
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val filter = TwitchAdFilter({ null }, { platform, type -> asked.add("$type-$platform"); null }, {}, config = config)
+        filter.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+        filter.onMediaPlaylist(cleanStart(), primary720)
+        filter.onMediaPlaylist(adsAt(102, 2).replace("stitched", "new-ad-marker"), primary720)
+        assertEquals(listOf("custom-web"), asked.toList())
+    }
+
+    @Test
+    fun configStoreDownloadsCachesAndFallsBack() {
+        val cache = java.io.File.createTempFile("adfilter-config", ".json").apply { delete() }
+        var fetches = 0
+        AdFilterConfigStore.refresh("https://example.test/c.json", cache, { fetches++; """{"sessionHoldMs": 30000}""" }, now = 1_000L)
+        assertEquals(30_000L, AdFilterConfigStore.current.sessionHoldMs)
+        assertTrue(cache.readText().contains("30000"))
+        // Not due again for 6 hours.
+        AdFilterConfigStore.refresh("https://example.test/c.json", cache, { fetches++; null }, now = 2_000L)
+        assertEquals(1, fetches)
+        // A failed download keeps the last good settings.
+        AdFilterConfigStore.refresh("https://example.test/c.json", cache, { fetches++; "oops" }, now = 1_000L + 7 * 60 * 60 * 1000L)
+        assertEquals(30_000L, AdFilterConfigStore.current.sessionHoldMs)
+        // No URL: built-in defaults.
+        AdFilterConfigStore.refresh("", cache, { null })
+        assertEquals(AdFilterConfig.DEFAULT, AdFilterConfigStore.current)
+        cache.delete()
+    }
+
     @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)

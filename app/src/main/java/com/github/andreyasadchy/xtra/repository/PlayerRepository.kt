@@ -84,6 +84,10 @@ class PlayerRepository(
             appendQueryParameter("include_unavailable", "true")
             appendQueryParameter("p", Random.nextInt(9999999).toString())
             appendQueryParameter("platform", platform)
+            if (platform == "ps4") {
+                // The PlayStation player's ad-free pre-rolls were measured with player_type on usher as well as in the token.
+                appendQueryParameter("player_type", playerType)
+            }
             signature?.let { appendQueryParameter("sig", it) }
             if (!supportedCodecs.isNullOrBlank()) {
                 appendQueryParameter("supported_codecs", supportedCodecs)

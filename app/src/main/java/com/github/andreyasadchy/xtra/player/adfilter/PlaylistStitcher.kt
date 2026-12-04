@@ -44,12 +44,20 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
     /** Ads were skipped since the last appended segment. */
     private var pendingGap = false
 
+    /** Segments added by the last [update]; 0 means the player got nothing new to play. */
+    var appended = 0
+        private set
+
+    /** Start time of the newest segment, or null. */
+    val lastPdtMs: Long? get() = window.lastOrNull()?.pdtMs
+
     /**
      * Adds the new content of [text] (a media playlist loaded from [baseUrl], coming from [source])
      * and returns the playlist to give the player. With [adsPresent], segments whose #EXTINF title
      * isn't "live" are ads and are dropped.
      */
     fun update(text: String, baseUrl: String, source: String, adsPresent: Boolean): String {
+        appended = 0
         var mediaSequence = 0L
         var currentMap: String? = null
         var pdtLine: String? = null
@@ -154,6 +162,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
         val number = nextSeq ?: seq
         val changedSource = lastSource != null && lastSource != source
         window.addLast(Segment(number, uri, duration, pdtMs, pdtLine, extinf, map, window.isNotEmpty() && (changedSource || gap)))
+        appended++
         nextSeq = number + 1
         lastSource = source
     }

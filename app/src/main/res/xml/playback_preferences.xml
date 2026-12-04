@@ -9,6 +9,32 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:dependency="player_ad_filter"
+        android:key="player_ad_filter_archive"
+        android:summary="@string/ad_filter_archive_summary"
+        android:title="@string/ad_filter_archive"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <EditTextPreference
+        android:defaultValue="https://raw.githubusercontent.com/JesusDeJoseArellano/Xtra-TV/master/adfilter-config.json"
+        android:dependency="player_ad_filter"
+        android:key="player_ad_filter_config_url"
+        android:title="@string/ad_filter_config_url"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <Preference
+        android:dependency="player_ad_filter"
+        android:key="ad_filter_log"
+        android:summary="@string/ad_filter_log_summary"
+        android:title="@string/ad_filter_log"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <EditTextPreference
         android:defaultValue="av1,h265,h264"
         android:key="token_supported_codecs"

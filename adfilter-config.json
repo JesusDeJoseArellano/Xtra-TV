@@ -1,0 +1,19 @@
+{
+  "adSignifiers": ["stitched"],
+  "adTitlePattern": "^[A-Za-z][\\w.-]*\\|",
+  "backupTypes": [
+    ["embed", "web"],
+    ["popout", "web"],
+    ["mobile_web", "web"],
+    ["autoplay", "android"],
+    ["picture-by-picture", "web"]
+  ],
+  "prerollTypes": [["site", "ps4"]],
+  "wholeBreakTypes": ["autoplay", "picture-by-picture"],
+  "startTypes": [["web", "popout"], ["ps4", "site"], ["web", "embed"]],
+  "sessionHoldMs": 60000,
+  "searchBudgetMs": 2000,
+  "minLiveTail": 2,
+  "archiveFill": true,
+  "archiveSegments": 6
+}

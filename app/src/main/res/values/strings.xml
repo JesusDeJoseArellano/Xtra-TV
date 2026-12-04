@@ -606,4 +606,12 @@
     <string name="ad_filter" tools:ignore="MissingTranslation">Block ads</string>
     <string name="ad_filter_summary" tools:ignore="MissingTranslation">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
     <string name="blocking_ads" tools:ignore="MissingTranslation">Blocking ads</string>
+    <string name="ad_filter_archive" tools:ignore="MissingTranslation">Fill ad breaks from the live archive</string>
+    <string name="ad_filter_archive_summary" tools:ignore="MissingTranslation">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
+    <string name="ad_filter_config_url" tools:ignore="MissingTranslation">Ad blocking settings file</string>
+    <string name="ad_filter_log" tools:ignore="MissingTranslation">Ad blocking log</string>
+    <string name="ad_filter_log_summary" tools:ignore="MissingTranslation">What happened during recent ad breaks. Also saved to Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty" tools:ignore="MissingTranslation">No ad breaks logged yet.</string>
+    <string name="ad_filter_log_clear" tools:ignore="MissingTranslation">Clear</string>
+    <string name="ad_filter_log_close" tools:ignore="MissingTranslation">Close</string>
 </resources>
