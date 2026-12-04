@@ -69,13 +69,23 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
         override fun onTabUnselected(tab: TabLayout.Tab?) {}
         override fun onTabReselected(tab: TabLayout.Tab?) {}
     })
-    post {
+    fun focusSelectedTab() {
         val focused = rootView?.findFocus()
         val appBar = findAppBar(this)
-        if (isAttachedToWindow && (focused == null || (appBar != null && focused.isInside(appBar) && !focused.isInside(this)))) {
+        if (isAttachedToWindow && isShown && (focused == null || (appBar != null && focused.isInside(appBar) && !focused.isInside(this)))) {
             getTabAt(selectedTabPosition)?.view?.requestFocus()
         }
     }
+    post { focusSelectedTab() }
+    // The window may get focus only later (when the app opens); focus the tab then too
+    viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            if (hasFocus) {
+                post { focusSelectedTab() }
+                if (viewTreeObserver.isAlive) viewTreeObserver.removeOnWindowFocusChangeListener(this)
+            }
+        }
+    })
     // Tabs are rebuilt when the pager's adapter changes
     strip.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
         override fun onChildViewAdded(parent: View?, child: View?) {

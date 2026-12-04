@@ -44,13 +44,7 @@ class TvRemoteTest {
     @Before
     fun setUp() {
         XtraModule.testInterceptor = FakeTwitch
-        app.prefs().edit {
-            putString(C.NETWORK_LIBRARY, C.OKHTTP)
-            putBoolean(C.UPDATE_CHECK_ENABLED, false)
-            putString(C.PLAYER_AD_FILTER_CONFIG_URL, "")
-            putBoolean(C.UI_FOLLOW_PAGER, true)
-            putBoolean(C.PLAYER_MATCH_FRAME_RATE, false)
-        }
+        applyTestSettings()
         val follows = app.xtraModule.localChannelFollowsRepository
         runBlocking {
             follows.getAll().forEach { follows.delete(it) }
@@ -61,11 +55,24 @@ class TvRemoteTest {
         device.pressHome()
         launchApp()
         // A freshly booted emulator's very first app start can show an empty list; open it once more then
+        // The app's very first start sets its own network library (not the one FakeTwitch can
+        // answer); set the test settings again and start it once more then
         if (!waitUntil(30_000) { device.hasObject(channelCard(0)) }) {
             scenario?.close()
+            applyTestSettings()
             launchApp()
         }
         waitFor("the Live list") { device.hasObject(channelCard(0)) }
+    }
+
+    private fun applyTestSettings() {
+        app.prefs().edit(commit = true) {
+            putString(C.NETWORK_LIBRARY, C.OKHTTP)
+            putBoolean(C.UPDATE_CHECK_ENABLED, false)
+            putString(C.PLAYER_AD_FILTER_CONFIG_URL, "")
+            putBoolean(C.UI_FOLLOW_PAGER, true)
+            putBoolean(C.PLAYER_MATCH_FRAME_RATE, false)
+        }
     }
 
     private fun launchApp() {
