@@ -16,7 +16,14 @@ package com.github.andreyasadchy.xtra.player.adblock
  */
 class LiveSequencer {
 
-    class LiveSegment(val seq: Long, val uri: String, val durationSec: Double, val pdtMs: Long?)
+    class LiveSegment(
+        val seq: Long,
+        val uri: String,
+        val durationSec: Double,
+        val pdtMs: Long?,
+        val mapTag: String? = null,
+        val keyTag: String? = null,
+    )
 
     /** What one refresh of a session's playlist holds. */
     class Snapshot(
@@ -55,7 +62,7 @@ class LiveSequencer {
         segments.forEachIndexed { index, segment ->
             val seq = seqs[index] ?: return@forEachIndexed
             known[segment.uri] = seq
-            live.add(LiveSegment(seq, segment.uri, segment.durationSec, segment.pdtMs))
+            live.add(LiveSegment(seq, segment.uri, segment.durationSec, segment.pdtMs, segment.mapTag, segment.keyTag))
         }
         return Snapshot(
             live = live,

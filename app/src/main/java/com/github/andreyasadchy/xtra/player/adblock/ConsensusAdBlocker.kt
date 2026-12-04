@@ -66,7 +66,8 @@ class ConsensusAdBlocker(
     ) {
         val pixels: Int = resolution?.split('x')?.takeIf { it.size == 2 }?.let { (w, h) -> (w.toIntOrNull() ?: 0) * (h.toIntOrNull() ?: 0) } ?: 0
         val codecFamily: String? = codecFamily(codecs)
-        val key: String get() = name.ifEmpty { resolution ?: url.substringBefore('?') }
+        /** Identifies the quality across sessions: name and codec (an H.264 and an HEVC variant can share a name). */
+        val key: String get() = name.ifEmpty { resolution ?: url.substringBefore('?') } + "/" + (codecFamily ?: "")
     }
 
     /** One quality of one session: its numbering, latest playlist and refresh in flight. */
@@ -105,6 +106,10 @@ class ConsensusAdBlocker(
     private val standbys = ArrayList<Standby>()
     private var sparesUsed = 0
     private var allAdsSinceMs: Long? = null
+    /** The last playlist given to the player for each quality, used if building the next one fails. */
+    private val lastOutput = HashMap<String, String>()
+    /** Whether the player's own session had an ad, by quality, and when that was seen. */
+    private val adsByQuality = HashMap<String, Pair<Boolean, Long>>()
     private var inAdBreak = false
     private var breakStartedMs = 0L
     private var breakStats = Triple(0L, 0L, 0L)
@@ -127,15 +132,20 @@ class ConsensusAdBlocker(
         return try {
             filter(text, url)
         } catch (e: Exception) {
-            log("consensus: ${e.javaClass.simpleName} ${e.message?.take(120) ?: ""}; playlist passed through")
-            text
+            // Never Twitch's own playlist once the player has had one of ours: its numbering is
+            // different, so the player would fail. The previous playlist again makes it wait.
+            val previous = synchronized(lock) { lastOutput[keyFor(url)] }
+            log("consensus: ${e.javaClass.simpleName} ${e.message?.take(120) ?: ""}; " + if (previous != null) "previous playlist given again" else "playlist passed through")
+            previous ?: text
         }
     }
+
+    private fun keyFor(url: String): String = primaryVariants.find { it.url == url }?.key ?: url.substringBefore('?')
 
     private fun filter(text: String, url: String): String {
         val now = clock()
         val target = primaryVariants.find { it.url == url }
-        val key = target?.key ?: url.substringBefore('?')
+        val key = keyFor(url)
         val playlist = TwitchPlaylist.parse(text, url, settings.extraSignifiers)
         // Refresh every standby's playlist for this quality, then wait for them (within the budget).
         // If the player's own session has an ad (a pre-roll when the stream opens), standbys still
@@ -158,7 +168,7 @@ class ConsensusAdBlocker(
             val track = primaryTracks.getOrPut(key) { Track() }
             val primary = track.sequencer.number(playlist, now)
             track.snapshot = primary
-            reportAdBreak(primary.hasAds, now)
+            reportAdBreak(key, primary.hasAds, now)
             val sources = ArrayList<ConsensusTimeline.Source>()
             sources.add(ConsensusTimeline.Source(PRIMARY, primary, true))
             for (standby in standbys) {
@@ -166,7 +176,7 @@ class ConsensusAdBlocker(
                 sources.add(ConsensusTimeline.Source(standby.id, t.snapshot, t.exact))
             }
             checkSpares(sources, now)
-            return timeline.build(key, sources, now, playlist.endList)
+            return timeline.build(key, sources, now, playlist.endList).also { lastOutput[key] = it }
         }
     }
 
@@ -248,7 +258,10 @@ class ConsensusAdBlocker(
         }
     }
 
-    private fun reportAdBreak(ads: Boolean, nowMs: Long) {
+    /** An ad break is on while any quality the player loaded lately has an ad in its own session. */
+    private fun reportAdBreak(key: String, hasAds: Boolean, nowMs: Long) {
+        adsByQuality[key] = hasAds to nowMs
+        val ads = adsByQuality.values.any { (a, at) -> a && nowMs - at <= QUALITY_RECENT_MS }
         if (ads == inAdBreak) return
         inAdBreak = ads
         if (ads) {
@@ -267,6 +280,7 @@ class ConsensusAdBlocker(
         const val PRIMARY = "twitch"
         private const val MAX_FAILURES = 3
         private const val SPARE_AFTER_MS = 4_000L
+        private const val QUALITY_RECENT_MS = 20_000L
 
         private fun backoff(attempts: Int): Long = (15_000L shl (attempts - 1).coerceIn(0, 5)).coerceAtMost(300_000L)
 

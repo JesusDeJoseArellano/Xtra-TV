@@ -33,6 +33,10 @@ class TwitchPlaylist(
         /** `#EXT-X-TWITCH-LIVE-SEQUENCE` given right before this segment, if any. */
         val liveSequenceTag: Long?,
         val isAd: Boolean,
+        /** The `#EXT-X-MAP` tag (init segment, for fMP4 streams) that applies, with its URL made absolute. */
+        val mapTag: String? = null,
+        /** The `#EXT-X-KEY` tag that applies, with its URL made absolute; null if none or METHOD=NONE. */
+        val keyTag: String? = null,
     )
 
     val hasAds: Boolean get() = adMarker || segments.any { it.isAd }
@@ -57,7 +61,9 @@ class TwitchPlaylist(
             var endList = false
             var marker = extraSignifiers.any { it.length >= 3 && text.contains(it) }
             val adWindows = ArrayList<Pair<Long, Long>>()
-            class Raw(val uri: String, val duration: Double, val title: String, val pdt: Long?, val liveSeq: Long?)
+            class Raw(val uri: String, val duration: Double, val title: String, val pdt: Long?, val liveSeq: Long?, val map: String?, val key: String?)
+            var map: String? = null
+            var key: String? = null
             val raws = ArrayList<Raw>()
             var pendingDuration: Double? = null
             var pendingTitle = ""
@@ -73,6 +79,8 @@ class TwitchPlaylist(
                     line.startsWith("#EXT-X-ENDLIST") -> endList = true
                     line.startsWith("#EXT-X-TWITCH-LIVE-SEQUENCE:") -> pendingLiveSeq = line.substringAfter(':').trim().toLongOrNull()
                     line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> pendingPdt = IsoTime.parse(line.substringAfter(':'))
+                    line.startsWith("#EXT-X-MAP:") -> map = absoluteUri(line, baseUrl)
+                    line.startsWith("#EXT-X-KEY:") -> key = if (attribute(line, "METHOD") == "NONE") null else absoluteUri(line, baseUrl)
                     line.startsWith("#EXT-X-DATERANGE:") -> {
                         if (isStitchedAd(line)) {
                             marker = true
@@ -92,7 +100,7 @@ class TwitchPlaylist(
                     else -> {
                         val duration = pendingDuration ?: continue
                         val pdt = pendingPdt ?: lastPdtEnd
-                        raws.add(Raw(resolve(baseUrl, line), duration, pendingTitle, pdt, pendingLiveSeq))
+                        raws.add(Raw(resolve(baseUrl, line), duration, pendingTitle, pdt, pendingLiveSeq, map, key))
                         lastPdtEnd = pdt?.plus((duration * 1000).roundToLong())
                         pendingDuration = null
                         pendingTitle = ""
@@ -105,7 +113,7 @@ class TwitchPlaylist(
                 val titledAd = if (marker) raw.title != LIVE_TITLE else isAdTitle(raw.title)
                 // 50 ms of slack: the live segment right after an ad starts exactly at the ad's end.
                 val inAdWindow = raw.pdt != null && adWindows.any { (start, end) -> raw.pdt >= start && raw.pdt < end - 50 }
-                Segment(raw.uri, raw.duration, raw.title, raw.pdt, raw.liveSeq, titledAd || isAdTitle(raw.title) || inAdWindow)
+                Segment(raw.uri, raw.duration, raw.title, raw.pdt, raw.liveSeq, titledAd || isAdTitle(raw.title) || inAdWindow, raw.map, raw.key)
             }
             return TwitchPlaylist(targetDuration, mediaSequence, segments, marker, endList)
         }
@@ -139,6 +147,12 @@ class TwitchPlaylist(
                 }
             }
             return null
+        }
+
+        /** A tag line with its `URI` attribute made absolute. */
+        fun absoluteUri(line: String, baseUrl: String): String {
+            val uri = attribute(line, "URI") ?: return line
+            return line.replace("URI=\"$uri\"", "URI=\"${resolve(baseUrl, uri)}\"")
         }
 
         /** A playlist entry's URL resolved against the playlist's URL. */

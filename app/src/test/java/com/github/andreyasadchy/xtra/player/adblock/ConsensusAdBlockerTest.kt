@@ -50,11 +50,34 @@ class ConsensusAdBlockerTest {
         val newestLiveByPoll = ArrayList<Long?>()
 
         init {
-            // Numbered from the last poll back as well, so a segment numbered only later is known.
-            val sequencer = LiveSequencer()
-            val snapshots = polls.map { sequencer.number(TwitchPlaylist.parse(it, PRIMARY_URL), 0) }
-            val again = polls.map { sequencer.number(TwitchPlaylist.parse(it, PRIMARY_URL), 0) }
-            for ((index, poll) in polls.withIndex()) {
+            // Numbered here without the code under test: Twitch's live sequence tag gives the
+            // number of the next segment, and live segments without one follow the previous live
+            // segment, unless an ad is in between. Two passes, so a segment numbered only on a
+            // later refresh is known.
+            val numbers = HashMap<String, Long>()
+            fun numberPoll(poll: String): Long? {
+                val lines = poll.lines()
+                var tag: Long? = null
+                var current: Long? = null
+                var newest: Long? = null
+                for ((i, line) in lines.withIndex()) {
+                    if (line.startsWith("#EXT-X-TWITCH-LIVE-SEQUENCE:")) tag = line.substringAfter(':').toLong()
+                    if (!line.startsWith("#EXTINF:")) continue
+                    val uri = lines[i + 1]
+                    if (line.substringAfter(',') != "live") {
+                        current = null
+                        tag = null
+                        continue
+                    }
+                    current = tag ?: current?.plus(1) ?: numbers[uri]
+                    tag = null
+                    current?.let { numbers[uri] = it; newest = maxOf(newest ?: it, it) }
+                }
+                return newest
+            }
+            polls.forEach { numberPoll(it) }
+            polls.forEach { newestLiveByPoll.add(numberPoll(it)) }
+            for (poll in polls) {
                 // Read without the code under test: a segment not titled "live" is an ad.
                 val lines = poll.lines()
                 var pdt: Long? = null
@@ -66,11 +89,10 @@ class ConsensusAdBlockerTest {
                     pdt?.let { pdtOf[uri] = it }
                     pdt = null
                 }
-                for (segment in again[index].live) {
-                    seqOf[segment.uri] = segment.seq
-                    segment.pdtMs?.let { timeOfSeq.putIfAbsent(segment.seq, it) }
-                }
-                newestLiveByPoll.add(snapshots[index].newestLiveSeq)
+            }
+            for ((uri, seq) in numbers) {
+                seqOf[uri] = seq
+                pdtOf[uri]?.let { timeOfSeq.putIfAbsent(seq, it) }
             }
         }
 
@@ -179,12 +201,20 @@ class ConsensusAdBlockerTest {
 
     private class Run(val checker: HlsChecker, val blocker: ConsensusAdBlocker, val log: List<String>, val outputs: List<String>)
 
+    /**
+     * Plays [polls] through a blocker. [every] = 3 refreshes only every third recorded poll, as the
+     * player does (every target duration, 6 s). [fetchDelayMs] slows the standby's playlist down
+     * (with [budgetMs], a refresh then uses the one fetched for the previous refresh).
+     */
     private fun run(
         polls: List<String>,
         world: StandbyWorld?,
         standbyTypes: List<String> = listOf("popout"),
-        msPerPoll: Long = 2000,
+        every: Int = 1,
+        fetchDelayMs: Long = 0,
+        budgetMs: Long = 1500,
     ): Run {
+        val msPerPoll = 2000L * every
         var now = 1_000_000L
         val log = java.util.Collections.synchronizedList(ArrayList<String>())
         val ready = CountDownLatch(if (world == null) 0 else standbyTypes.size)
@@ -195,13 +225,14 @@ class ConsensusAdBlockerTest {
                 when {
                     world == null -> null
                     url.endsWith("/master.m3u8") -> master(url.substringBeforeLast('/') + "/1080p60.m3u8").also { ready.countDown() }
-                    else -> world.media(url.substringAfter("standby.example/").substringBefore('/'))
+                    else -> world.media(url.substringAfter("standby.example/").substringBefore('/')).also { if (fetchDelayMs > 0) Thread.sleep(fetchDelayMs) }
                 }
             },
             loadStandbyMasterUrl = { playerType, _ -> if (world == null) null else "https://standby.example/$playerType/master.m3u8" },
             settings = ConsensusAdBlocker.Settings(
                 standbyTypes = if (world == null) emptyList() else standbyTypes.map { it to "web" },
                 spareTypes = emptyList(),
+                fetchBudgetMs = budgetMs,
             ),
             log = { log.add(it) },
             clock = { now },
@@ -212,6 +243,7 @@ class ConsensusAdBlockerTest {
         val checker = HlsChecker()
         val outputs = ArrayList<String>()
         for ((index, poll) in polls.withIndex()) {
+            if (index % every != 0 && index != polls.size - 1) continue
             world?.poll = index
             val out = blocker.onMediaPlaylist(poll, PRIMARY_URL)
             checker.check(out)
@@ -236,11 +268,11 @@ class ConsensusAdBlockerTest {
 
     @Test
     fun cleanStandbyCoversEveryRecordedBreak() {
-        for (name in fixtures) {
+        for (name in fixtures) for (every in listOf(1, 3)) {
             val polls = polls(name)
             val recording = Recording(polls)
             assertTrue("$name: the recording has an ad", recording.adUris.size >= 10)
-            val run = run(polls, StandbyWorld(recording))
+            val run = run(polls, StandbyWorld(recording), every = every)
             val played = run.checker.played.keys
             assertTrue("$name: no ad played", played.none { it in recording.adUris })
             val seqs = playedSeqs(run, recording)
@@ -251,6 +283,18 @@ class ConsensusAdBlockerTest {
             val times = run.checker.played.values.map { it.pdtMs }
             assertEquals("$name: program date times go forward", times.sorted(), times)
         }
+    }
+
+    @Test
+    fun slowStandbyIsUsedAtTheNextRefresh() {
+        val polls = polls("midroll-2adpod-2026-12-03")
+        val recording = Recording(polls)
+        // Every standby playlist takes longer than the refresh waits for it.
+        val run = run(polls, StandbyWorld(recording), fetchDelayMs = 250, budgetMs = 100)
+        val seqs = playedSeqs(run, recording)
+        assertTrue(run.checker.played.keys.none { it in recording.adUris })
+        assertTrue(run.checker.played.keys.any { it.contains("standby.example") })
+        assertEquals((seqs.first()..seqs.last()).toList(), seqs)
     }
 
     @Test
@@ -278,8 +322,10 @@ class ConsensusAdBlockerTest {
             assertEquals("$name: in order", seqs.sorted(), seqs)
             val newestRecorded = recording.newestLiveByPoll.last()!!
             assertEquals("$name: back to live after the break", newestRecorded, seqs.last())
-            val times = run.checker.played.values.map { it.pdtMs }
-            assertEquals("$name: program date times go forward", times.sorted(), times)
+            // Program date times run on without the time left out (the player adds up durations).
+            for ((a, b) in run.checker.played.values.zipWithNext()) {
+                assertEquals("$name: continuous program date times", a.pdtMs + (a.durationSec * 1000).toLong(), b.pdtMs)
+            }
             // Where the ad was, there's a discontinuity in the playlist.
             val gaps = seqs.zipWithNext().filter { (a, b) -> b != a + 1 }
             for ((a, b) in gaps) {
@@ -352,8 +398,9 @@ class ConsensusAdBlockerTest {
         for ((index, poll) in polls.withIndex()) {
             world.poll = index
             for (v in variants) {
-                // The second quality joins halfway, as after a switch.
-                if (v == "720p30" && index < polls.size / 2) continue
+                // The second quality is loaded at the start, not loaded for a while (as when the
+                // player switched away from it), then loaded again.
+                if (v == "720p30" && index in 3 until polls.size / 2) continue
                 checkers.getValue(v).check(blocker.onMediaPlaylist(rewrite(poll, v), "https://primary.example/$v.m3u8"))
             }
         }
@@ -368,8 +415,48 @@ class ConsensusAdBlockerTest {
             val other = high[seq] ?: continue
             assertEquals("segment $seq: same media sequence in both qualities", other.mediaSeq, played.mediaSeq)
             assertEquals("segment $seq: same time in both qualities", other.pdtMs, played.pdtMs)
+            assertEquals("segment $seq: same discontinuity sequence in both qualities", other.discontinuitySeq, played.discontinuitySeq)
         }
         assertTrue(checkers.values.all { c -> c.played.keys.none { it.replace("720p30-", "") in recording.adUris } })
+    }
+
+    @Test
+    fun fragmentedMp4KeepsEachSessionsInitSegment() {
+        // HEVC and AV1 streams are fMP4: every segment needs its session's init segment (EXT-X-MAP).
+        val polls = polls("midroll-2adpod-2026-12-03").map { it.replaceFirst("#EXT-X-PROGRAM-DATE-TIME", "#EXT-X-MAP:URI=\"init-primary.mp4\"\n#EXT-X-PROGRAM-DATE-TIME") }
+        val recording = Recording(polls)
+        val world = StandbyWorld(recording)
+        val blocker = ConsensusAdBlocker(
+            fetchText = { url ->
+                if (url.endsWith("/master.m3u8")) master(url.substringBeforeLast('/') + "/1080p60.m3u8")
+                else world.media("popout").replaceFirst("#EXT-X-PROGRAM-DATE-TIME", "#EXT-X-MAP:URI=\"/popout/init-standby.mp4\"\n#EXT-X-PROGRAM-DATE-TIME")
+            },
+            loadStandbyMasterUrl = { playerType, _ -> "https://standby.example/$playerType/master.m3u8" },
+            settings = ConsensusAdBlocker.Settings(standbyTypes = listOf("popout" to "web"), spareTypes = emptyList()),
+        )
+        blocker.onMultivariantPlaylist(master(PRIMARY_URL), "https://usher.example/master.m3u8")
+        Thread.sleep(300)
+        val checker = HlsChecker()
+        var sawStandby = false
+        for ((index, poll) in polls.withIndex()) {
+            world.poll = index
+            val out = blocker.onMediaPlaylist(poll, PRIMARY_URL)
+            checker.check(out)
+            if (!out.contains("#EXTINF")) continue
+            assertTrue(out.contains("#EXT-X-VERSION:6"))
+            var map: String? = null
+            val lines = out.lines()
+            for ((i, line) in lines.withIndex()) {
+                if (line.startsWith("#EXT-X-MAP:")) map = TwitchPlaylist.attribute(line, "URI")
+                if (!line.startsWith("#EXTINF")) continue
+                val uri = lines[i + 1]
+                val expected = if (uri.contains("standby.example")) "https://standby.example/popout/init-standby.mp4" else PRIMARY_URL.substringBeforeLast('/') + "/init-primary.mp4"
+                assertEquals("init segment of $uri", expected, map)
+                sawStandby = sawStandby || uri.contains("standby.example")
+            }
+        }
+        assertTrue(sawStandby)
+        assertTrue(checker.played.keys.none { it in recording.adUris })
     }
 
     @Test

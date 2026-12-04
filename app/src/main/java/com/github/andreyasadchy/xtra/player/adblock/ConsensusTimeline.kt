@@ -21,10 +21,16 @@ import kotlin.math.roundToLong
  * 3. Otherwise the player waits for the next refresh (all sessions are in an ad, or s isn't out
  *    yet).
  *
- * Which segments are played and which are left out is decided once, for every quality: when the
- * player switches quality, the playlists still line up (same media sequence numbers, same
- * program date times). A discontinuity is marked where segments were left out and where the
- * session changes, so the player never assumes two sessions' timestamps match.
+ * Each segment is decided once for every quality: whether it's played, from which session, its
+ * media sequence number, its discontinuity sequence number and its program date time. So when
+ * the player switches quality the playlists line up, as HLS requires. A discontinuity is marked
+ * where segments were left out and where the session changes, so the player never assumes two
+ * sessions' timestamps match. Program date times run on without the time left out: the player
+ * places segments by the first one's time plus the durations, so a jump would move them.
+ *
+ * A quality the player stops loading is resynchronised when it's loaded again: segments that
+ * have left every session's playlist are dropped from its playlist (its media sequence then
+ * jumps forward, which players handle).
  *
  * Not thread-safe: called under the blocker's lock. Pure logic, no network: see [ConsensusAdBlocker].
  */
@@ -37,7 +43,14 @@ class ConsensusTimeline(
     class Source(val id: String, val snapshot: LiveSequencer.Snapshot?, val exactQuality: Boolean = true)
 
     private sealed class Decision {
-        class Play(val outSeq: Long, val pdtMs: Long, val durationSec: Double) : Decision()
+        class Play(
+            val outSeq: Long,
+            val discontinuitySeq: Long,
+            val pdtMs: Long,
+            val durationSec: Double,
+            val source: String,
+        ) : Decision()
+
         object Leave : Decision()
     }
 
@@ -49,14 +62,15 @@ class ConsensusTimeline(
         val durationSec: Double,
         val pdtMs: Long,
         val source: String,
+        val mapTag: String?,
+        val keyTag: String?,
     )
 
     private class Output(val name: String) {
         val entries = ArrayDeque<Entry>()
         var pointer: Long? = null
-        var lastSource: String? = null
-        var gap = false
         var targetDuration = 0
+        var lastBuiltMs = 0L
         /** Live segments seen recently, by number and session. */
         val memory = TreeMap<Long, HashMap<String, LiveSequencer.LiveSegment>>()
         /** The number each session's segment was last seen with (session + URL), to drop it from [memory] if Twitch renumbers it. */
@@ -89,7 +103,21 @@ class ConsensusTimeline(
      */
     fun build(variant: String, sources: List<Source>, nowMs: Long, endList: Boolean = false): String {
         val out = outputs.getOrPut(variant) { Output(variant) }
+        out.lastBuiltMs = nowMs
         val healthy = sources.filter { it.snapshot != null && nowMs - it.snapshot.takenAtMs <= staleMs(it.snapshot) }
+        remember(out, sources)
+        if (out.pointer == null) {
+            out.pointer = startingPoint(out, sources)
+        }
+        var guard = 0
+        while (out.pointer != null && guard++ < MAX_STEPS) {
+            if (!step(out, sources, healthy, nowMs)) break
+        }
+        prune(out, nowMs)
+        return render(out, endList)
+    }
+
+    private fun remember(out: Output, sources: List<Source>) {
         for (source in sources) {
             val snapshot = source.snapshot ?: continue
             if (snapshot.targetDuration > out.targetDuration) out.targetDuration = snapshot.targetDuration
@@ -108,18 +136,9 @@ class ConsensusTimeline(
                 out.memory.getOrPut(segment.seq) { HashMap() }[source.id] = segment
             }
         }
-        if (out.pointer == null) {
-            out.pointer = startingPoint(out, sources)
-        }
-        var guard = 0
-        while (out.pointer != null && guard++ < MAX_STEPS) {
-            if (!step(out, sources, healthy, nowMs)) break
-        }
-        prune(out)
-        return render(out, endList)
     }
 
-    /** Where a quality's playlist starts. */
+    /** Where a quality's playlist starts (or starts again after falling behind). */
     private fun startingPoint(out: Output, sources: List<Source>): Long? {
         val next = nextUndecided
         if (next == null) {
@@ -129,9 +148,9 @@ class ConsensusTimeline(
             nextOutSeq = start
             return start
         }
-        // Another quality is already playing: start at a segment already decided, so both line up.
-        val firstPlayable = out.memory.keys.firstOrNull { seq -> decisions[seq] is Decision.Play }
-        return firstPlayable ?: out.memory.keys.firstOrNull { it >= next }?.let { next }
+        // Start at a segment already decided that this quality has, so all qualities line up.
+        val firstPlayable = out.memory.keys.firstOrNull { seq -> decisions[seq] is Decision.Play && unplayed(out, seq) != null }
+        return firstPlayable ?: next
     }
 
     /** Decides and adds the segment at the pointer; false to wait for the next refresh. */
@@ -141,40 +160,32 @@ class ConsensusTimeline(
         when {
             s < next -> when (val decision = decisions[s]) {
                 is Decision.Play -> {
-                    val (source, segment) = pick(out, s, sources) ?: run {
+                    val picked = pick(out, s, sources, decision.source)
+                    if (picked == null) {
                         if (!isGone(s, healthy, out)) return false
-                        log("[${out.name}] segment $s is gone from every session, skipping it in this quality")
-                        out.gap = true
-                        out.pointer = s + 1
-                        return true
+                        resync(out, sources, "segment $s is no longer in any session's playlist")
+                        return out.pointer != null && out.pointer != s
                     }
-                    add(out, s, decision, source, segment)
+                    add(out, s, decision, picked.first, picked.second)
                 }
-                Decision.Leave, null -> {
-                    out.gap = true
-                    out.pointer = s + 1
+                Decision.Leave -> out.pointer = s + 1
+                null -> {
+                    // Decided so long ago it was forgotten: this quality wasn't loaded for a while.
+                    resync(out, sources, "it wasn't loaded for a while")
+                    return out.pointer != null && out.pointer != s
                 }
             }
             s == next -> {
-                val picked = pick(out, s, sources)
+                val picked = pick(out, s, sources, lastPlay?.second?.source)
                 if (picked != null) {
                     val (source, segment) = picked
-                    val play = Decision.Play(nextOutSeq++, pdtFor(s, segment, nowMs), segment.durationSec)
-                    decisions[s] = play
-                    lastPlay = s to play
-                    nextUndecided = s + 1
-                    blocked = null
-                    if (waitingLogged) {
-                        log("live video again at segment $s, from $source")
-                        waitingLogged = false
-                    }
+                    val play = decide(s, source, segment, nowMs)
                     add(out, s, play, source, segment)
                 } else if (canLeaveOut(s, out, healthy, nowMs)) {
                     decisions[s] = Decision.Leave
                     nextUndecided = s + 1
                     blocked = null
                     leftOut++
-                    out.gap = true
                     out.pointer = s + 1
                 } else {
                     if (!waitingLogged && healthy.isNotEmpty() && healthy.all { it.snapshot!!.tailIsAd }) {
@@ -184,48 +195,83 @@ class ConsensusTimeline(
                     return false
                 }
             }
-            else -> {
-                // Shouldn't happen: a quality can't get ahead of the decisions.
-                out.pointer = next
-            }
+            else -> out.pointer = next // can't happen: a quality can't get ahead of the decisions
         }
         return true
     }
 
-    private fun add(out: Output, seq: Long, play: Decision.Play, source: String, segment: LiveSequencer.LiveSegment) {
-        val previous = out.entries.lastOrNull()
-        val mediaSeq = previous?.mediaSeq?.plus(1) ?: play.outSeq
-        val changed = previous != null && (out.gap || source != out.lastSource)
-        if (previous != null && source != out.lastSource) {
+    /** Decides to play segment [s] from [source], for every quality. */
+    private fun decide(s: Long, source: String, segment: LiveSequencer.LiveSegment, nowMs: Long): Decision.Play {
+        val previous = lastPlay
+        val gap = previous != null && previous.first != s - 1
+        val switched = previous != null && previous.second.source != source
+        if (switched) {
             switches++
-            log("[${out.name}] segment $seq: now from $source (was ${out.lastSource})")
+            log("segment $s: now from $source (was ${previous!!.second.source})")
         }
-        val discontinuitySeq = (previous?.discontinuitySeq ?: 0L) + if (changed) 1 else 0
-        out.entries.addLast(Entry(seq, mediaSeq, discontinuitySeq, segment.uri, segment.durationSec, play.pdtMs, source))
+        val play = Decision.Play(
+            outSeq = nextOutSeq++,
+            discontinuitySeq = (previous?.second?.discontinuitySeq ?: 0L) + if (gap || switched) 1 else 0,
+            // Runs on from the previous segment, without the time left out (see the class description).
+            pdtMs = previous?.second?.let { it.pdtMs + (it.durationSec * 1000).roundToLong() } ?: segment.pdtMs ?: nowMs,
+            durationSec = segment.durationSec,
+            source = source,
+        )
+        decisions[s] = play
+        lastPlay = s to play
+        nextUndecided = s + 1
+        blocked = null
+        if (waitingLogged) {
+            log("live video again at segment $s, from $source")
+            waitingLogged = false
+        }
+        return play
+    }
+
+    private fun add(out: Output, seq: Long, play: Decision.Play, source: String, segment: LiveSequencer.LiveSegment) {
+        if (source != play.source) {
+            log("[${out.name}] segment $seq: from $source, ${play.source} doesn't have it in this quality")
+        }
+        val last = out.entries.lastOrNull()
+        if (last != null && last.mediaSeq != play.outSeq - 1) {
+            // Can't happen (every played segment is added in order, or the playlist starts again).
+            out.entries.clear()
+        }
+        out.entries.addLast(Entry(seq, play.outSeq, play.discontinuitySeq, segment.uri, segment.durationSec, play.pdtMs, source, segment.mapTag, segment.keyTag))
         while (out.entries.size > windowSize) out.entries.removeFirst()
         if (ceil(segment.durationSec).toInt() > out.targetDuration) out.targetDuration = ceil(segment.durationSec).toInt()
         out.played[segment.uri] = true
-        out.lastSource = source
-        out.gap = false
         out.pointer = seq + 1
         played++
     }
 
-    /** The session to take segment [s] from, if any has it. */
-    private fun pick(out: Output, s: Long, sources: List<Source>): Pair<String, LiveSequencer.LiveSegment>? {
-        val have = out.memory[s]?.filterValues { !out.played.containsKey(it.uri) }?.takeIf { it.isNotEmpty() } ?: return null
-        val byId = sources.associateBy { it.id }
-        val last = out.lastSource
-        val anyExact = sources.any { it.exactQuality && have.containsKey(it.id) }
-        if (last != null && have.containsKey(last) && (byId[last]?.exactQuality != false || !anyExact)) {
-            return last to have.getValue(last)
+    /** Drops this quality's playlist and starts it again from what the sessions have now. */
+    private fun resync(out: Output, sources: List<Source>, reason: String) {
+        log("[${out.name}] starting this quality's playlist again: $reason")
+        out.entries.clear()
+        val from = out.pointer ?: return
+        val firstPlayable = out.memory.keys.firstOrNull { seq -> seq > from && decisions[seq] is Decision.Play && unplayed(out, seq) != null }
+        out.pointer = firstPlayable ?: nextUndecided?.takeIf { it > from } ?: startingPoint(out, sources)
+    }
+
+    private fun unplayed(out: Output, s: Long): Map<String, LiveSequencer.LiveSegment>? {
+        return out.memory[s]?.filterValues { !out.played.containsKey(it.uri) }?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The session to take segment [s] from, if any has it: [preferred] if it can. */
+    private fun pick(out: Output, s: Long, sources: List<Source>, preferred: String?): Pair<String, LiveSequencer.LiveSegment>? {
+        val have = unplayed(out, s) ?: return null
+        val exact = sources.filter { it.exactQuality }.map { it.id }.toSet()
+        val anyExact = have.keys.any { it in exact }
+        if (preferred != null && have.containsKey(preferred) && (preferred in exact || !anyExact || sources.none { it.id == preferred })) {
+            return preferred to have.getValue(preferred)
         }
         val ordered = sources.filter { it.exactQuality } + sources.filter { !it.exactQuality }
         for (source in ordered) {
             have[source.id]?.let { return source.id to it }
         }
         // A session no longer listed (replaced) that still had it.
-        return have.entries.firstOrNull()?.let { it.key to it.value }
+        return have.entries.first().let { it.key to it.value }
     }
 
     /**
@@ -258,28 +304,18 @@ class ConsensusTimeline(
         return healthy.all { source -> source.snapshot!!.oldestLiveSeq?.let { it > s } ?: true }
     }
 
-    /**
-     * Program date time of a played segment: the first one keeps Twitch's, the next ones follow on
-     * from it (adding the time left out), so it never goes backwards or jumps when the session
-     * changes. Twitch's own times don't line up across sessions after an ad.
-     */
-    private fun pdtFor(s: Long, segment: LiveSequencer.LiveSegment, nowMs: Long): Long {
-        val (p, previous) = lastPlay ?: return segment.pdtMs ?: nowMs
-        val step = (previous.durationSec * 1000).roundToLong()
-        return previous.pdtMs + step * (s - p)
-    }
-
     private fun staleMs(snapshot: LiveSequencer.Snapshot): Long {
         return maxOf(STALE_MIN_MS, snapshot.targetDuration * 3_000L)
     }
 
-    private fun prune(out: Output) {
+    private fun prune(out: Output, nowMs: Long) {
         val pointer = out.pointer ?: return
         while (out.memory.isNotEmpty() && out.memory.firstKey() < pointer - MEMORY_BEHIND) {
             out.memory.pollFirstEntry()
         }
         out.numberOf.values.removeIf { it < pointer - MEMORY_BEHIND }
-        val oldestPointer = outputs.values.mapNotNull { it.pointer }.minOrNull() ?: return
+        // Qualities not loaded lately don't hold decisions back; they're resynchronised when loaded again.
+        val oldestPointer = outputs.values.filter { nowMs - it.lastBuiltMs <= IDLE_MS }.mapNotNull { it.pointer }.minOrNull() ?: return
         while (decisions.isNotEmpty() && decisions.firstKey() < oldestPointer - DECISIONS_BEHIND) {
             decisions.pollFirstEntry()
         }
@@ -287,15 +323,21 @@ class ConsensusTimeline(
 
     private fun render(out: Output, endList: Boolean): String {
         val sb = StringBuilder(4096)
-        sb.append("#EXTM3U\n#EXT-X-VERSION:3\n")
+        val fmp4 = out.entries.any { it.mapTag != null }
+        sb.append("#EXTM3U\n#EXT-X-VERSION:").append(if (fmp4) 6 else 3).append('\n')
         sb.append("#EXT-X-TARGETDURATION:").append(maxOf(out.targetDuration, 1)).append('\n')
         val first = out.entries.firstOrNull()
-        sb.append("#EXT-X-MEDIA-SEQUENCE:").append(first?.mediaSeq ?: 0).append('\n')
-        sb.append("#EXT-X-DISCONTINUITY-SEQUENCE:").append(first?.discontinuitySeq ?: 0).append('\n')
+        sb.append("#EXT-X-MEDIA-SEQUENCE:").append(first?.mediaSeq ?: nextOutSeq).append('\n')
+        sb.append("#EXT-X-DISCONTINUITY-SEQUENCE:").append(first?.discontinuitySeq ?: (lastPlay?.second?.discontinuitySeq ?: 0L)).append('\n')
         var previous: Entry? = null
         for (entry in out.entries) {
-            if (previous != null && entry.discontinuitySeq != previous.discontinuitySeq) {
-                sb.append("#EXT-X-DISCONTINUITY\n")
+            val discontinuity = previous != null && entry.discontinuitySeq != previous.discontinuitySeq
+            if (discontinuity) sb.append("#EXT-X-DISCONTINUITY\n")
+            if (entry.keyTag != previous?.keyTag || (discontinuity && entry.keyTag != null)) {
+                if (entry.keyTag != null || previous != null) sb.append(entry.keyTag ?: "#EXT-X-KEY:METHOD=NONE").append('\n')
+            }
+            if (entry.mapTag != null && (entry.mapTag != previous?.mapTag || discontinuity)) {
+                sb.append(entry.mapTag).append('\n')
             }
             sb.append("#EXT-X-PROGRAM-DATE-TIME:").append(IsoTime.format(entry.pdtMs)).append('\n')
             sb.append("#EXTINF:").append(String.format(java.util.Locale.US, "%.3f", entry.durationSec)).append(",live\n")
@@ -312,5 +354,6 @@ class ConsensusTimeline(
         private const val MEMORY_BEHIND = 8
         private const val DECISIONS_BEHIND = 200
         private const val PLAYED_KEPT = 400
+        private const val IDLE_MS = 60_000L
     }
 }
