@@ -10,7 +10,7 @@ import androidx.media3.datasource.TransferListener
 import java.io.ByteArrayOutputStream
 
 /**
- * Passes Twitch live playlists through [TwitchAdFilter]; everything else (video segments)
+ * Passes Twitch live playlists through a [PlaylistFilter]; everything else (video segments)
  * goes straight to [upstream]. If filtering fails, the original playlist is used.
  *
  * The stream's own URL ([masterUrl]) and any .m3u8 are read, and a playlist listing variants is
@@ -19,7 +19,7 @@ import java.io.ByteArrayOutputStream
 @OptIn(UnstableApi::class)
 class AdFilterDataSource(
     private val upstream: DataSource,
-    private val filter: TwitchAdFilter,
+    private val filter: PlaylistFilter,
     private val masterUrl: String?,
 ) : DataSource {
 
@@ -103,7 +103,7 @@ class AdFilterDataSource(
 
     class Factory(
         private val upstreamFactory: DataSource.Factory,
-        private val filter: TwitchAdFilter,
+        private val filter: PlaylistFilter,
         private val masterUrl: String? = null,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource = AdFilterDataSource(upstreamFactory.createDataSource(), filter, masterUrl)

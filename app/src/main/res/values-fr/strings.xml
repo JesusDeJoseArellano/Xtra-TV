@@ -586,6 +586,9 @@
     <string name="ad_filter">Bloquer les pubs</string>
     <string name="ad_filter_summary">Pendant les coupures publicitaires, passer à une copie du stream sans pub, ou couper les pubs. Non utilisé avec un proxy.</string>
     <string name="blocking_ads">Blocage des pubs</string>
+    <string name="ad_filter_method">Méthode de blocage des pubs</string>
+    <string name="ad_filter_method_consensus">Consensus (nouveau) : garde des sessions de secours déconnectées et lit chaque moment depuis une session sans pub</string>
+    <string name="ad_filter_method_classic">Classique : passe à une copie sans pub pendant les pubs (utilise les réglages d\'archive et de proxy ci-dessous)</string>
     <string name="ad_filter_archive">Combler les pubs avec l\'archive du direct</string>
     <string name="ad_filter_archive_summary">Si aucun stream sans pub n\'est trouvé, lire l\'enregistrement (VOD) de la diffusion pendant la pub, puis revenir au direct. Uniquement pour les chaînes qui enregistrent leurs diffusions.</string>
     <string name="ad_filter_cushion">Coupures pub plus fluides</string>

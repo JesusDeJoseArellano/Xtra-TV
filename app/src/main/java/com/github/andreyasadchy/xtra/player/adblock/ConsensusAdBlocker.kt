@@ -1,0 +1,347 @@
+package com.github.andreyasadchy.xtra.player.adblock
+
+import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/**
+ * Blocks Twitch's stitched ads by consensus between viewer sessions.
+ *
+ * Twitch picks ads per viewer session (playback access token), and a session's ad replaces the live
+ * video for that session only. So besides the session the player opened, this keeps a few
+ * standby sessions of the same stream: by default signed out, with the popout and embed player
+ * types (both measured getting far fewer ads than the normal player, December 2026). Their
+ * playlists are refreshed with the player's, so they're always warm, and [ConsensusTimeline] builds
+ * the player's playlist from whichever session has live video at each moment.
+ *
+ * No ad segment is ever handed to the player. When every session has an ad at the same moment,
+ * the picture waits and continues with the live video after it. If that goes on for a few
+ * seconds, more standby sessions with other player types are started.
+ *
+ * Standby sessions are never replaced just because they have an ad: a new session gets an ad of
+ * its own. They're replaced only when they stop working (after a back-off).
+ *
+ * Called from the player's loader threads. Network calls are blocking and run on a shared pool; a
+ * playlist refresh waits at most [Settings.fetchBudgetMs] for the standby playlists, and a slower
+ * one is used at the next refresh.
+ *
+ * @param fetchText loads a URL and returns its text, or null on failure
+ * @param loadStandbyMasterUrl a new multivariant playlist URL of this stream for a player type and
+ * platform (a new session), or null on failure
+ * @param onAdBreak called when the player's own session starts (true) or ends (false) an ad break
+ */
+class ConsensusAdBlocker(
+    private val fetchText: (url: String) -> String?,
+    private val loadStandbyMasterUrl: (playerType: String, platform: String) -> String?,
+    private val onAdBreak: (Boolean) -> Unit = {},
+    private val settings: Settings = Settings(),
+    private val log: (String) -> Unit = {},
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) : PlaylistFilter {
+
+    /**
+     * @param standbyTypes (player type, platform) of the sessions kept from the start
+     * @param spareTypes (player type, platform) of sessions added one at a time while every session has an ad
+     * @param fetchBudgetMs how long a refresh waits for the standby playlists
+     * @param maxWaitMs how long to wait for a session that's behind before leaving a segment out
+     * @param extraSignifiers more text that marks an ad break in a playlist
+     */
+    data class Settings(
+        val standbyTypes: List<Pair<String, String>> = listOf("popout" to "web", "embed" to "web"),
+        val spareTypes: List<Pair<String, String>> = listOf("mobile_web" to "web", "autoplay" to "android"),
+        val fetchBudgetMs: Long = 1_500L,
+        val maxWaitMs: Long = 8_000L,
+        val extraSignifiers: List<String> = emptyList(),
+    )
+
+    class Variant(
+        val name: String,
+        val bandwidth: Long,
+        val resolution: String?,
+        val frameRate: String?,
+        val codecs: String?,
+        val url: String,
+    ) {
+        val pixels: Int = resolution?.split('x')?.takeIf { it.size == 2 }?.let { (w, h) -> (w.toIntOrNull() ?: 0) * (h.toIntOrNull() ?: 0) } ?: 0
+        val codecFamily: String? = codecFamily(codecs)
+        val key: String get() = name.ifEmpty { resolution ?: url.substringBefore('?') }
+    }
+
+    /** One quality of one session: its numbering, latest playlist and refresh in flight. */
+    private class Track {
+        val sequencer = LiveSequencer()
+        var snapshot: LiveSequencer.Snapshot? = null
+        var exact = true
+        var inFlight: Future<*>? = null
+    }
+
+    private inner class Standby(val playerType: String, val platform: String) {
+        val id = "$playerType-$platform"
+        @Volatile var variants: List<Variant>? = null
+        @Volatile var loading: Future<*>? = null
+        var retryAtMs = 0L
+        var attempts = 0
+        var failures = 0
+        val tracks = HashMap<String, Track>()
+
+        fun reset(nowMs: Long, reason: String) {
+            variants = null
+            tracks.clear()
+            failures = 0
+            attempts++
+            retryAtMs = nowMs + backoff(attempts)
+            log("standby $id: $reason, trying again in ${backoff(attempts) / 1000}s")
+        }
+    }
+
+    private val lock = Any()
+    private val timeline = ConsensusTimeline(settings.maxWaitMs, log = log)
+
+    @Volatile
+    private var primaryVariants: List<Variant> = emptyList()
+    private val primaryTracks = HashMap<String, Track>()
+    private val standbys = ArrayList<Standby>()
+    private var sparesUsed = 0
+    private var allAdsSinceMs: Long? = null
+    private var inAdBreak = false
+    private var breakStartedMs = 0L
+    private var breakStats = Triple(0L, 0L, 0L)
+
+    /** Segments no session had (left out), for tests. */
+    internal val leftOutForTest: Long get() = synchronized(lock) { timeline.leftOut }
+
+    init {
+        settings.standbyTypes.distinct().forEach { (playerType, platform) -> standbys.add(Standby(playerType, platform)) }
+    }
+
+    override fun onMultivariantPlaylist(text: String, url: String) {
+        primaryVariants = parseVariants(text, url)
+        synchronized(lock) {
+            startStandbys(clock())
+        }
+    }
+
+    override fun onMediaPlaylist(text: String, url: String): String {
+        return try {
+            filter(text, url)
+        } catch (e: Exception) {
+            log("consensus: ${e.javaClass.simpleName} ${e.message?.take(120) ?: ""}; playlist passed through")
+            text
+        }
+    }
+
+    private fun filter(text: String, url: String): String {
+        val now = clock()
+        val target = primaryVariants.find { it.url == url }
+        val key = target?.key ?: url.substringBefore('?')
+        val playlist = TwitchPlaylist.parse(text, url, settings.extraSignifiers)
+        // Refresh every standby's playlist for this quality, then wait for them (within the budget).
+        // If the player's own session has an ad (a pre-roll when the stream opens), standbys still
+        // starting are waited for too, then refreshed.
+        val (pending, starting) = synchronized(lock) {
+            startStandbys(now)
+            val pending = standbys.mapNotNull { standby -> refresh(standby, key, target) }
+            val starting = if (playlist.hasAds) standbys.mapNotNull { standby -> standby.loading?.takeIf { standby.variants == null && !it.isDone } } else emptyList()
+            pending to starting
+        }
+        val deadline = clock() + settings.fetchBudgetMs
+        awaitAll(pending + starting, deadline)
+        if (starting.isNotEmpty()) {
+            val more = synchronized(lock) {
+                standbys.filter { it.variants != null && it.tracks[key]?.snapshot == null }.mapNotNull { standby -> refresh(standby, key, target) }
+            }
+            awaitAll(more, deadline)
+        }
+        synchronized(lock) {
+            val track = primaryTracks.getOrPut(key) { Track() }
+            val primary = track.sequencer.number(playlist, now)
+            track.snapshot = primary
+            reportAdBreak(primary.hasAds, now)
+            val sources = ArrayList<ConsensusTimeline.Source>()
+            sources.add(ConsensusTimeline.Source(PRIMARY, primary, true))
+            for (standby in standbys) {
+                val t = standby.tracks[key] ?: continue
+                sources.add(ConsensusTimeline.Source(standby.id, t.snapshot, t.exact))
+            }
+            checkSpares(sources, now)
+            return timeline.build(key, sources, now, playlist.endList)
+        }
+    }
+
+    private fun awaitAll(futures: List<Future<*>>, deadline: Long) {
+        for (future in futures) {
+            val left = deadline - clock()
+            if (left <= 0) break
+            try {
+                future.get(left, TimeUnit.MILLISECONDS)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    /** Starts (or restarts, after its back-off) the standby sessions that aren't running. */
+    private fun startStandbys(nowMs: Long) {
+        for (standby in standbys) {
+            if (standby.variants != null || standby.loading?.isDone == false || nowMs < standby.retryAtMs) continue
+            standby.loading = pool.submit {
+                val masterUrl = try {
+                    loadStandbyMasterUrl(standby.playerType, standby.platform)
+                } catch (e: Exception) {
+                    null
+                }
+                val variants = masterUrl?.let { fetchText(it) }?.let { parseVariants(it, masterUrl) }?.takeIf { it.isNotEmpty() }
+                synchronized(lock) {
+                    if (variants == null) {
+                        standby.reset(clock(), if (masterUrl == null) "no access token" else "playlist failed")
+                    } else {
+                        standby.variants = variants
+                        standby.attempts = 0
+                        log("standby ${standby.id}: ready (${variants.joinToString(" ") { it.key }})")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Starts loading a standby's playlist for this quality; the future to wait for, if one was started or is running. */
+    private fun refresh(standby: Standby, key: String, target: Variant?): Future<*>? {
+        val variants = standby.variants ?: return null
+        val track = standby.tracks.getOrPut(key) { Track() }
+        track.inFlight?.takeIf { !it.isDone }?.let { return it }
+        val pick = pickVariant(variants, target) ?: return null
+        track.exact = isSameQuality(pick, target)
+        val future = pool.submit {
+            val body = fetchText(pick.url)
+            synchronized(lock) {
+                if (standby.tracks[key] !== track) return@synchronized
+                if (body == null) {
+                    standby.failures++
+                    if (standby.failures >= MAX_FAILURES) standby.reset(clock(), "$MAX_FAILURES playlist refreshes failed")
+                } else {
+                    standby.failures = 0
+                    track.snapshot = track.sequencer.number(TwitchPlaylist.parse(body, pick.url, settings.extraSignifiers), clock())
+                }
+            }
+        }
+        track.inFlight = future
+        return future
+    }
+
+    /** While every session has an ad for a few seconds, adds one more session (up to the spare types). */
+    private fun checkSpares(sources: List<ConsensusTimeline.Source>, nowMs: Long) {
+        val allAds = sources.all { it.snapshot == null || it.snapshot.tailIsAd }
+        if (!allAds) {
+            allAdsSinceMs = null
+            return
+        }
+        val since = allAdsSinceMs ?: nowMs.also { allAdsSinceMs = it }
+        if (nowMs - since >= SPARE_AFTER_MS && sparesUsed < settings.spareTypes.size) {
+            val (playerType, platform) = settings.spareTypes[sparesUsed++]
+            if (standbys.none { it.playerType == playerType && it.platform == platform }) {
+                log("every session has an ad: adding standby $playerType-$platform")
+                standbys.add(Standby(playerType, platform))
+                startStandbys(nowMs)
+            }
+            allAdsSinceMs = nowMs
+        }
+    }
+
+    private fun reportAdBreak(ads: Boolean, nowMs: Long) {
+        if (ads == inAdBreak) return
+        inAdBreak = ads
+        if (ads) {
+            breakStartedMs = nowMs
+            breakStats = Triple(timeline.played, timeline.leftOut, timeline.switches)
+            log("ad break started in the player's own session")
+        } else {
+            val (played, leftOut, switches) = breakStats
+            log("ad break over after ${(nowMs - breakStartedMs) / 1000}s: ${timeline.played - played} segment(s) played, " +
+                    "${timeline.leftOut - leftOut} left out (no session had them), ${timeline.switches - switches} session switch(es)")
+        }
+        onAdBreak(ads)
+    }
+
+    companion object {
+        const val PRIMARY = "twitch"
+        private const val MAX_FAILURES = 3
+        private const val SPARE_AFTER_MS = 4_000L
+
+        private fun backoff(attempts: Int): Long = (15_000L shl (attempts - 1).coerceIn(0, 5)).coerceAtMost(300_000L)
+
+        /** Threads for the standby sessions, shared by every stream; idle threads stop after a minute. */
+        private val pool = Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "ConsensusAdBlocker").apply { isDaemon = true }
+        }
+
+        fun codecFamily(codecs: String?): String? {
+            codecs ?: return null
+            for (codec in codecs.split(',')) {
+                val c = codec.trim().lowercase()
+                when {
+                    c.startsWith("avc1") || c.startsWith("avc3") -> return "avc"
+                    c.startsWith("hvc1") || c.startsWith("hev1") -> return "hevc"
+                    c.startsWith("av01") -> return "av1"
+                }
+            }
+            return null
+        }
+
+        fun parseVariants(text: String, baseUrl: String): List<Variant> {
+            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val result = ArrayList<Variant>()
+            lines.forEachIndexed { index, line ->
+                if (!line.startsWith("#EXT-X-STREAM-INF:")) return@forEachIndexed
+                val uri = lines.getOrNull(index + 1)?.takeUnless { it.startsWith("#") } ?: return@forEachIndexed
+                result.add(
+                    Variant(
+                        name = TwitchPlaylist.attribute(line, "VIDEO").orEmpty(),
+                        bandwidth = TwitchPlaylist.attribute(line, "BANDWIDTH")?.toLongOrNull() ?: 0L,
+                        resolution = TwitchPlaylist.attribute(line, "RESOLUTION"),
+                        frameRate = TwitchPlaylist.attribute(line, "FRAME-RATE"),
+                        codecs = TwitchPlaylist.attribute(line, "CODECS"),
+                        url = TwitchPlaylist.resolve(baseUrl, uri),
+                    )
+                )
+            }
+            return result
+        }
+
+        /** Same quality: same name, or same resolution and frame rate. */
+        fun isSameQuality(pick: Variant, target: Variant?): Boolean {
+            if (target == null) return true
+            return (target.name.isNotEmpty() && pick.name == target.name) ||
+                    (target.resolution != null && pick.resolution == target.resolution && pick.frameRate == target.frameRate)
+        }
+
+        /**
+         * The standby's quality for the one the player plays: same name, else same resolution (and
+         * frame rate), else the closest resolution, only among variants in the codec being played
+         * (or H.264, which every device decodes), so the TV is never switched to a codec it may not
+         * have. Audio only is matched only with audio only.
+         */
+        fun pickVariant(variants: List<Variant>, target: Variant?): Variant? {
+            if (variants.isEmpty()) return null
+            if (target == null) return variants.firstOrNull { !it.name.startsWith("audio", true) } ?: variants.first()
+            if (target.name.startsWith("audio", true)) return variants.find { it.name == target.name }
+            val video = variants.filter { !it.name.startsWith("audio", true) }.ifEmpty { return null }
+            video.find { target.name.isNotEmpty() && it.name == target.name }?.let { return it }
+            val family = target.codecFamily
+            val list = if (family == null) video else {
+                video.filter { it.codecFamily == null || it.codecFamily == family }
+                    .ifEmpty { video.filter { it.codecFamily == null || it.codecFamily == "avc" } }
+                    .ifEmpty { video }
+            }
+            if (target.resolution != null) {
+                val same = list.filter { it.resolution == target.resolution }
+                (same.find { it.frameRate == target.frameRate } ?: same.firstOrNull())?.let { return it }
+            }
+            return if (target.pixels > 0) {
+                list.filter { it.pixels > 0 }.minByOrNull { abs(it.pixels - target.pixels) } ?: list.first()
+            } else {
+                list.minByOrNull { abs(it.bandwidth - target.bandwidth) }
+            }
+        }
+    }
+}

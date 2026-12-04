@@ -606,6 +606,9 @@
     <string name="ad_filter">Block ads</string>
     <string name="ad_filter_summary">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
     <string name="blocking_ads">Blocking ads</string>
+    <string name="ad_filter_method">Ad blocking method</string>
+    <string name="ad_filter_method_consensus">Consensus (new): keeps signed-out backup sessions and plays each moment from one without an ad</string>
+    <string name="ad_filter_method_classic">Classic: switches to an ad-free copy during ad breaks (uses the archive and proxy settings below)</string>
     <string name="ad_filter_archive">Fill ad breaks from the live archive</string>
     <string name="ad_filter_archive_summary">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
     <string name="ad_filter_cushion">Smoother ad breaks</string>

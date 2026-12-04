@@ -9,6 +9,17 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <ListPreference
+        android:defaultValue="consensus"
+        android:dependency="player_ad_filter"
+        android:entries="@array/adFilterMethodEntries"
+        android:entryValues="@array/adFilterMethodValues"
+        android:key="player_ad_filter_method"
+        android:summary="%s"
+        android:title="@string/ad_filter_method"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <SwitchPreferenceCompat
         android:defaultValue="true"
         android:dependency="player_ad_filter"

@@ -67,6 +67,8 @@ import com.github.andreyasadchy.xtra.graphql.type.VideoSort
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
+import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
+import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
 import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
@@ -799,7 +801,7 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    /** Blocks Twitch ads by swapping in ad-free copies of the stream (see [TwitchAdFilter]). */
+    /** Blocks Twitch ads (see [createAdFilter]). */
     private fun isAdFilterEnabled(): Boolean {
         return prefs().getBoolean(C.PLAYER_AD_FILTER, true)
     }
@@ -853,7 +855,64 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    private fun createAdFilter(channelLogin: String): TwitchAdFilter {
+    /**
+     * The ad blocker for a live stream: by default the consensus method ([ConsensusAdBlocker]),
+     * or the classic one ([TwitchAdFilter]) if chosen in the settings.
+     */
+    private fun createAdFilter(channelLogin: String): PlaylistFilter {
+        val method = prefs().getString(C.PLAYER_AD_FILTER_METHOD, C.AD_FILTER_METHOD_CONSENSUS)
+        return if (method == C.AD_FILTER_METHOD_CLASSIC) createClassicAdFilter(channelLogin) else createConsensusAdBlocker(channelLogin)
+    }
+
+    private fun createConsensusAdBlocker(channelLogin: String): ConsensusAdBlocker {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
+        val config = AdFilterConfigStore.current
+        AdFilterLog.log("stream started: $channelLogin (consensus ad blocking)")
+        return ConsensusAdBlocker(
+            fetchText = { url ->
+                try {
+                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (response.isSuccessful) response.body.string() else null
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            },
+            loadStandbyMasterUrl = { playerType, platform ->
+                runBlocking {
+                    loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType)
+                        ?: loadStreamPlaylistUrlFor(channelLogin, platform, playerType)
+                }
+            },
+            onAdBreak = { ads ->
+                if (ads) {
+                    lifecycleScope.launch {
+                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
+                    }
+                }
+            },
+            settings = ConsensusAdBlocker.Settings(
+                standbyTypes = config.consensusStandbyTypes,
+                spareTypes = config.consensusSpareTypes,
+                fetchBudgetMs = config.consensusFetchBudgetMs,
+                maxWaitMs = config.consensusMaxWaitMs,
+                extraSignifiers = config.adSignifiers,
+            ),
+            log = AdFilterLog::log,
+        )
+    }
+
+    /**
+     * The stream's playlist URL for a player type, from an access token requested signed out (only
+     * the web client ID): Twitch gave signed-out popout sessions far fewer ads than signed-in ones
+     * when measured (December 2026). Null on failure, e.g. for subscriber-only streams.
+     */
+    private suspend fun loadSignedOutStreamPlaylistUrl(channelLogin: String, platform: String, playerType: String): String? {
+        val headers = mapOf(C.HEADER_CLIENT_ID to (prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID))
+        return loadStreamPlaylistUrlWith(headers, channelLogin, platform, playerType)
+    }
+
+    private fun createClassicAdFilter(channelLogin: String): TwitchAdFilter {
         val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
         val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
         AdFilterLog.log("stream started: $channelLogin")
