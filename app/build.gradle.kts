@@ -41,6 +41,7 @@ android {
         targetSdk = 37
         versionCode = 121
         versionName = "2.61.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -83,6 +84,11 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3") // QR code for TV login
     implementation("androidx.tvprovider:tvprovider:1.1.0") // Android TV home screen row
     testImplementation("junit:junit:4.13.2")
+    // Automated TV tests (run on an Android TV emulator by the Build workflow)
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:rules:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     implementation(libs.material)
     implementation(libs.markwon.core)
