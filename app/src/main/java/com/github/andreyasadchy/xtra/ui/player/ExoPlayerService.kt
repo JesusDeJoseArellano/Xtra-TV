@@ -998,7 +998,8 @@ class ExoPlayerService : BasePlaybackService() {
         if (prefetched[login]?.let { android.os.SystemClock.elapsedRealtime() - it.first < PREFETCH_MAX_AGE_MS / 2 } == true) return
         lifecycleScope.launch(Dispatchers.IO) {
             val attempts = if (isAdFilterEnabled()) startAttempts() else listOf(configuredStartType())
-            val urls = attempts.map { attempt -> async { startUrl(login, attempt)?.let { attempt to it } } }.awaitAll().filterNotNull().toMap()
+            // Never through getStreamPlaylistUrl: its integrity check failing would restart the stream being watched
+            val urls = attempts.map { attempt -> async { loadStreamPlaylistUrlFor(login, attempt.first, attempt.second)?.let { attempt to it } } }.awaitAll().filterNotNull().toMap()
             if (urls.isNotEmpty()) {
                 prefetched[login] = android.os.SystemClock.elapsedRealtime() to urls
             }
@@ -2093,10 +2094,10 @@ class ExoPlayerService : BasePlaybackService() {
 
         /**
          * With the ad filter on, how many target durations a live playlist may go without new
-         * segments before the player gives up (media3's default is 3.5, about 7-20 seconds).
-         * 30 gives one to three minutes, depending on the target duration, so most ad breaks fit.
+         * segments before the player gives up (media3's default is 3.5). Xtra's playlist parser
+         * makes Twitch's target duration 2 s, so 90 is 3 minutes, enough for most ad breaks.
          */
-        private const val AD_BREAK_STUCK_COEFFICIENT = 30.0
+        private const val AD_BREAK_STUCK_COEFFICIENT = 90.0
 
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
 

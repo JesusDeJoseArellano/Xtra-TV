@@ -74,7 +74,9 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("#EXT-X-TARGETDURATION:") -> {
-                    targetDuration = max(targetDuration, line.substringAfter(':').trim().toIntOrNull() ?: 0)
+                    // The current source's value, not the largest ever seen: one archive playlist (10 s
+                    // segments) must not slow the player's playlist refreshes for the rest of the stream
+                    targetDuration = line.substringAfter(':').trim().toIntOrNull() ?: targetDuration
                 }
                 line.startsWith("#EXT-X-VERSION:") -> {
                     version = max(version, line.substringAfter(':').trim().toIntOrNull() ?: 3)
@@ -173,7 +175,10 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
     }
 
     private fun render(): String {
-        val longest = ceil(window.maxOfOrNull { it.duration } ?: 2.0).toInt()
+        // Newest segment, not the longest in the window: Xtra's playlist parser treats a target duration
+        // under 10 s as 2 s (low latency refreshes), so a 10 s archive segment still in the window must
+        // not keep it at 10 s (a refresh every 10 s: the 2 s live buffer runs dry, the picture freezes).
+        val longest = ceil(window.lastOrNull()?.duration ?: 2.0).toInt()
         val out = StringBuilder()
         out.append("#EXTM3U\n")
         out.append("#EXT-X-VERSION:").append(max(version, 3)).append('\n')

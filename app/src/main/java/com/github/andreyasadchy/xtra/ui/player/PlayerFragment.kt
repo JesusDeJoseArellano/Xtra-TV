@@ -187,7 +187,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
      * uneven times (judder). Nothing changes if the current rate already fits or none fits.
      */
     protected fun matchFrameRate(frameRate: Float) {
-        if (!isTvDevice || frameRate < 10f || !requireContext().prefs().getBoolean(C.PLAYER_MATCH_FRAME_RATE, true)) return
+        // The player can report this while the screen is gone (playing on in the background)
+        val context = context ?: return
+        if (!isTvDevice || frameRate < 10f || !context.prefs().getBoolean(C.PLAYER_MATCH_FRAME_RATE, true)) return
         val activity = activity ?: return
         val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.display else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay) ?: return
         val current = display.mode
