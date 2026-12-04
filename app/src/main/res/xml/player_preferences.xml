@@ -11,14 +11,6 @@
 
     <SwitchPreferenceCompat
         android:defaultValue="true"
-        android:key="ui_resume_last_channel"
-        android:summary="@string/resume_last_channel_summary"
-        android:title="@string/resume_last_channel"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
-
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
         android:key="player_disable_background_video"
         android:title="@string/disable_background_video"
         app:iconSpaceReserved="false"

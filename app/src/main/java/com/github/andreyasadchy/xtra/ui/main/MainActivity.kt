@@ -497,9 +497,6 @@ class MainActivity : AppCompatActivity() {
         }
         restorePlayerFragment()
         handleIntent(intent)
-        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) {
-            offerLastChannel()
-        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.video.collectLatest { pair ->
@@ -953,7 +950,6 @@ class MainActivity : AppCompatActivity() {
 //Navigation listeners
 
     fun startStream(stream: Stream) {
-        stream.channelId?.let { prefs.edit { putString(C.TV_LAST_CHANNEL_ID, it) } }
         (playerFragment as? ExoPlayerFragment)?.close(deleteStates = false)
         viewModel.savePlaybackState(PlaybackState(
             type = BasePlaybackService.STREAM,
@@ -1079,51 +1075,6 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
         viewModel.isPlayerOpened = true
-    }
-
-    /**
-     * Android TV: when the app is opened from the launcher and the channel watched last is live,
-     * offers to continue watching it.
-     */
-    private fun offerLastChannel() {
-        if (!isTvDevice || !prefs.getBoolean(C.UI_RESUME_LAST_CHANNEL, true)) return
-        val channelId = prefs.getString(C.TV_LAST_CHANNEL_ID, null)?.takeIf { it.isNotBlank() } ?: return
-        lifecycleScope.launch {
-            val stream = try {
-                val user = (application as XtraApp).xtraModule.graphQLRepository.loadQueryUsersStream(
-                    prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                    TwitchApiHelper.getGQLHeaders(this@MainActivity),
-                    ids = listOf(channelId),
-                ).data?.users?.firstOrNull()
-                user?.stream?.let {
-                    Stream(
-                        id = it.id,
-                        channelId = user.id,
-                        channelLogin = user.login,
-                        channelName = user.displayName,
-                        channelImageURL = user.profileImageURL,
-                        gameId = it.game?.id,
-                        gameSlug = it.game?.slug,
-                        gameName = it.game?.displayName,
-                        title = it.broadcaster?.broadcastSettings?.title,
-                        thumbnailURL = it.previewImageURL,
-                        createdAt = it.createdAt?.toString(),
-                        viewerCount = it.viewersCount,
-                    )
-                }
-            } catch (e: Exception) {
-                null
-            } ?: return@launch
-            // Don't interrupt if something is already playing or the app is in the background
-            if (playerFragment != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
-            getAlertDialogBuilder()
-                .setTitle(getString(R.string.resume_last_channel_title, stream.channelName ?: stream.channelLogin))
-                .setMessage(stream.title)
-                .setPositiveButton(R.string.resume_last_channel_watch) { _, _ -> startStream(stream) }
-                .setNegativeButton(R.string.resume_last_channel_not_now, null)
-                .show()
-                .getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.requestFocus()
-        }
     }
 
     /** The update prompt, with what changed (one line per change; older release notes cleaned up). */
