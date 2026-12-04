@@ -1,0 +1,68 @@
+name: TV tests
+
+# Uses the app with a virtual TV remote on an Android TV emulator (app/src/androidTest),
+# with fake Twitch data. The Build workflow runs this before every release.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches-ignore: [ master ]
+
+jobs:
+  tv-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - name: Checkout sources
+      uses: actions/checkout@v7
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-provider: 'basic'
+
+    - name: Enable KVM (hardware acceleration for the emulator)
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Build the app and the tests
+      run: ./gradlew assembleDebug assembleDebugAndroidTest
+
+    - name: Run the TV tests on an Android TV emulator
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 34
+        target: android-tv
+        arch: x86
+        profile: tv_1080p
+        disable-animations: true
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+        script: ./gradlew connectedDebugAndroidTest
+
+    - name: Show test results
+      if: always()
+      run: |
+        python3 - <<'EOF'
+        import glob, xml.etree.ElementTree as ET
+        for f in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml', recursive=True):
+            for case in ET.parse(f).getroot().iter('testcase'):
+                problem = case.find('failure') if case.find('failure') is not None else case.find('error')
+                print(('FAILED ' if problem is not None else 'passed ') + case.get('name'))
+                if problem is not None:
+                    print('\n'.join((problem.text or '').splitlines()[:40]))
+        EOF
+
+    - name: Upload the test report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: tv-test-report
+        path: app/build/reports/androidTests/connected/

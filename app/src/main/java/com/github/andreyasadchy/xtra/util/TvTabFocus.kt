@@ -1,6 +1,7 @@
 package com.github.andreyasadchy.xtra.util
 
 import android.graphics.Rect
+import android.os.Build
 import android.util.TypedValue
 import android.view.FocusFinder
 import android.view.KeyEvent
@@ -52,14 +53,39 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
         configureTvTabView(strip.getChildAt(i))
     }
     blockFocusOnHiddenPages(viewPager)
-    // Start on the selected tab, not wherever Android puts focus first (the search button)
-    post {
+    // Start on the selected tab, not wherever Android puts focus first (the search button): it's
+    // the screen's default focus, which Android uses whenever nothing has focus (also on the first
+    // remote press), and it's focused once the screen is laid out.
+    fun markDefault() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            for (i in 0 until tabCount) {
+                getTabAt(i)?.view?.isFocusedByDefault = i == selectedTabPosition
+            }
+        }
+    }
+    markDefault()
+    addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+        override fun onTabSelected(tab: TabLayout.Tab?) = markDefault()
+        override fun onTabUnselected(tab: TabLayout.Tab?) {}
+        override fun onTabReselected(tab: TabLayout.Tab?) {}
+    })
+    fun focusSelectedTab() {
         val focused = rootView?.findFocus()
         val appBar = findAppBar(this)
-        if (isAttachedToWindow && (focused == null || (appBar != null && focused.isInside(appBar) && !focused.isInside(this)))) {
+        if (isAttachedToWindow && isShown && (focused == null || (appBar != null && focused.isInside(appBar) && !focused.isInside(this)))) {
             getTabAt(selectedTabPosition)?.view?.requestFocus()
         }
     }
+    post { focusSelectedTab() }
+    // The window may get focus only later (when the app opens); focus the tab then too
+    viewTreeObserver.addOnWindowFocusChangeListener(object : android.view.ViewTreeObserver.OnWindowFocusChangeListener {
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            if (hasFocus) {
+                post { focusSelectedTab() }
+                if (viewTreeObserver.isAlive) viewTreeObserver.removeOnWindowFocusChangeListener(this)
+            }
+        }
+    })
     // Tabs are rebuilt when the pager's adapter changes
     strip.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
         override fun onChildViewAdded(parent: View?, child: View?) {

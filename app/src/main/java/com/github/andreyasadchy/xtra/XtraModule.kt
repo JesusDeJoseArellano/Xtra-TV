@@ -32,6 +32,13 @@ import java.util.concurrent.Executors
 
 class XtraModule(application: Application) {
 
+    companion object {
+        /** Set by the automated TV tests (debug builds only): answers requests instead of the network. */
+        @Volatile
+        var testInterceptor: okhttp3.Interceptor? = null
+    }
+
+
     val httpEngine = lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) {
             HttpEngine.Builder(application).apply {
@@ -84,6 +91,8 @@ class XtraModule(application: Application) {
     val okHttpClient = lazy {
         OkHttpClient.Builder().apply {
             if (BuildConfig.DEBUG) {
+                // Automated TV tests answer network requests with fake Twitch data (debug builds only)
+                addInterceptor { chain -> testInterceptor?.intercept(chain) ?: chain.proceed(chain.request()) }
                 addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
             }
         }.build()
