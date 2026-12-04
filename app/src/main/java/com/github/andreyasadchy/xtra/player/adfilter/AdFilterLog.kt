@@ -53,6 +53,19 @@ object AdFilterLog {
         }
     }
 
+    /** The whole log kept: the previous file (if the log was rotated) then the current one, or memory. */
+    fun fullText(): String {
+        synchronized(this) {
+            val current = file?.takeIf { it.exists() } ?: return lines.joinToString("\n")
+            return try {
+                val previous = File(current.path + ".1").takeIf { it.exists() }?.readText().orEmpty()
+                previous + current.readText()
+            } catch (e: Exception) {
+                lines.joinToString("\n")
+            }
+        }
+    }
+
     fun clear() {
         synchronized(this) {
             lines.clear()

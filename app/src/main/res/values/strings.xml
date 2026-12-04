@@ -629,5 +629,9 @@
     <string name="ad_filter_log_summary">Recent ad breaks, player errors and crashes. Also saved to Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Nothing logged yet.</string>
     <string name="ad_filter_log_clear">Clear</string>
+    <string name="ad_filter_log_save">Save to Downloads</string>
+    <string name="ad_filter_log_saved">Saved to the Downloads folder as %1$s</string>
+    <string name="ad_filter_log_permission">Allow storage access, then press Save to Downloads again</string>
+    <string name="ad_filter_log_save_failed">Couldn\'t save the log: %1$s</string>
     <string name="ad_filter_log_close">Close</string>
 </resources>

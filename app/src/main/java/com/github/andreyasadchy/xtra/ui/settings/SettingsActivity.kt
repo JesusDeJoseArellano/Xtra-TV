@@ -1242,8 +1242,25 @@ class SettingsActivity : AppCompatActivity() {
                     .setNeutralButton(R.string.ad_filter_log_clear) { _, _ ->
                         com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.clear()
                     }
+                    .setNegativeButton(R.string.ad_filter_log_save) { _, _ -> saveLog() }
                     .show()
                 true
+            }
+        }
+
+        /** Saves the log to Downloads (see [com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport]). */
+        private fun saveLog() {
+            val context = requireContext()
+            when (val result = com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.save(context)) {
+                is com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.Saved ->
+                    android.widget.Toast.makeText(context, getString(R.string.ad_filter_log_saved, result.name), android.widget.Toast.LENGTH_LONG).show()
+                com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.NeedsPermission -> {
+                    android.widget.Toast.makeText(context, R.string.ad_filter_log_permission, android.widget.Toast.LENGTH_LONG).show()
+                    @Suppress("DEPRECATION")
+                    requestPermissions(arrayOf(com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.PERMISSION), 0)
+                }
+                is com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.Failed ->
+                    android.widget.Toast.makeText(context, getString(R.string.ad_filter_log_save_failed, result.reason), android.widget.Toast.LENGTH_LONG).show()
             }
         }
 

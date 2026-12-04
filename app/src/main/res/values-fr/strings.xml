@@ -609,5 +609,9 @@
     <string name="ad_filter_log_summary">Dernières pubs, erreurs du lecteur et plantages. Aussi enregistré dans Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Rien d\'enregistré pour l\'instant.</string>
     <string name="ad_filter_log_clear">Effacer</string>
+    <string name="ad_filter_log_save">Enregistrer dans Téléchargements</string>
+    <string name="ad_filter_log_saved">Enregistré dans le dossier Téléchargements sous le nom %1$s</string>
+    <string name="ad_filter_log_permission">Autorisez l\'accès au stockage, puis appuyez à nouveau sur Enregistrer dans Téléchargements</string>
+    <string name="ad_filter_log_save_failed">Impossible d\'enregistrer le journal : %1$s</string>
     <string name="ad_filter_log_close">Fermer</string>
 </resources>
