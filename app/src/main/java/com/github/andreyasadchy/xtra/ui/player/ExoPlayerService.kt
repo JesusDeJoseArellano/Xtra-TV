@@ -83,6 +83,8 @@ import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -719,7 +721,7 @@ class ExoPlayerService : BasePlaybackService() {
                 playlistUrl = if (isAdFilterEnabled()) {
                     getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
                 } else {
-                    getStreamPlaylistUrl(channelLogin)
+                    takePrefetched(channelLogin)?.get(configuredStartType()) ?: getStreamPlaylistUrl(channelLogin)
                 }
             }
             val url = playlistUrl
@@ -924,16 +926,8 @@ class ExoPlayerService : BasePlaybackService() {
                 null
             }
         }
-        val configured = (prefs().getString(C.TOKEN_PLATFORM, "web")?.takeIf { it.isNotBlank() } ?: "web") to
-                (prefs().getString(C.TOKEN_PLAYER_TYPE, "site")?.takeIf { it.isNotBlank() } ?: "site")
-        // By default popout, then Twitch's PlayStation player (measured without pre-rolls at full
-        // quality on 41 of 41 channels, 2026-11-26, when every web player type got one), then embed.
-        val startTypes = AdFilterConfigStore.current.startTypes
-        val attempts = if (configured == ("web" to "site")) {
-            startTypes.take(2) + configured + startTypes.drop(2)
-        } else {
-            listOf(configured) + startTypes
-        }.distinct()
+        val attempts = startAttempts()
+        val prefetchedUrls = takePrefetched(channelLogin)
         val working = arrayOfNulls<String>(attempts.size)
         val done = Channel<Pair<Int, Boolean>>(attempts.size)
         // Not children of this call: once one is found, the others finish (or time out) in the background.
@@ -941,11 +935,7 @@ class ExoPlayerService : BasePlaybackService() {
             lifecycleScope.launch(Dispatchers.IO) {
                 var adFree = false
                 try {
-                    val url = if (attempt == configured) {
-                        getStreamPlaylistUrl(channelLogin)
-                    } else {
-                        loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
-                    }
+                    val url = prefetchedUrls?.get(attempt) ?: startUrl(channelLogin, attempt)
                     if (url != null) {
                         working[index] = url
                         val media = fetch(url)?.let { master -> TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url }?.let { fetch(it) }
@@ -967,6 +957,56 @@ class ExoPlayerService : BasePlaybackService() {
             null
         }
         adFree ?: working.firstOrNull { it != null }
+    }
+
+    /** The configured player type (platform, player type), from the token settings. */
+    private fun configuredStartType(): Pair<String, String> {
+        return (prefs().getString(C.TOKEN_PLATFORM, "web")?.takeIf { it.isNotBlank() } ?: "web") to
+                (prefs().getString(C.TOKEN_PLAYER_TYPE, "site")?.takeIf { it.isNotBlank() } ?: "site")
+    }
+
+    /**
+     * Player types (platform, player type) tried when a stream starts: by default popout, then
+     * Twitch's PlayStation player (measured without pre-rolls at full quality on 41 of 41 channels,
+     * 2026-11-26, when every web player type got one), the configured one, then embed.
+     */
+    private fun startAttempts(): List<Pair<String, String>> {
+        val configured = configuredStartType()
+        val startTypes = AdFilterConfigStore.current.startTypes
+        return if (configured == ("web" to "site")) {
+            startTypes.take(2) + configured + startTypes.drop(2)
+        } else {
+            listOf(configured) + startTypes
+        }.distinct()
+    }
+
+    private suspend fun startUrl(channelLogin: String, attempt: Pair<String, String>): String? {
+        return if (attempt == configuredStartType()) {
+            getStreamPlaylistUrl(channelLogin)
+        } else {
+            loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
+        }
+    }
+
+    /**
+     * Gets a channel's stream access tokens (playlist URLs) ahead of time, for Channel up / down:
+     * the next/previous followed channel then starts without waiting for them. Only tokens: no
+     * playlist is loaded, so the channel doesn't count you as watching it.
+     */
+    fun prefetchStream(channelLogin: String) {
+        val login = channelLogin.lowercase()
+        if (prefetched[login]?.let { android.os.SystemClock.elapsedRealtime() - it.first < PREFETCH_MAX_AGE_MS / 2 } == true) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val attempts = if (isAdFilterEnabled()) startAttempts() else listOf(configuredStartType())
+            val urls = attempts.map { attempt -> async { startUrl(login, attempt)?.let { attempt to it } } }.awaitAll().filterNotNull().toMap()
+            if (urls.isNotEmpty()) {
+                prefetched[login] = android.os.SystemClock.elapsedRealtime() to urls
+            }
+        }
+    }
+
+    private fun takePrefetched(channelLogin: String): Map<Pair<String, String>, String>? {
+        return prefetched.remove(channelLogin.lowercase())?.takeIf { android.os.SystemClock.elapsedRealtime() - it.first < PREFETCH_MAX_AGE_MS }?.second
     }
 
     private suspend fun getStreamPlaylistUrl(channelLogin: String): String? {
@@ -2059,6 +2099,12 @@ class ExoPlayerService : BasePlaybackService() {
         private const val AD_BREAK_STUCK_COEFFICIENT = 30.0
 
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
+
+        /** Tokens fetched ahead for Channel up / down are used for this long. */
+        private const val PREFETCH_MAX_AGE_MS = 5 * 60 * 1000L
+
+        /** Followed channels' stream access tokens fetched ahead (login to time and URLs by player type). */
+        private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<Pair<String, String>, String>>>()
 
         /** How long opening a channel waits for an ad-free stream before taking one with ads. */
         private const val START_SEARCH_TIMEOUT_MS = 8_000L

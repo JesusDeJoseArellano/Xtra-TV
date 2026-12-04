@@ -113,6 +113,7 @@ class ExoPlayerFragment : PlayerFragment() {
                 if (videoSize != VideoSize.UNKNOWN && playbackService?.player?.let { it.playbackState != Player.STATE_IDLE } == true) {
                     val aspectRatio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
                     binding.aspectRatioFrameLayout.setAspectRatio(aspectRatio)
+                    playbackService?.player?.videoFormat?.frameRate?.let { matchFrameRate(it) }
                 }
             }
 
@@ -271,6 +272,7 @@ class ExoPlayerFragment : PlayerFragment() {
                         }
                     }
                     playbackService?.setStopServiceTimer(false)
+                    onPlayerConnected()
                     playbackService?.player?.let { player ->
                         if (!requireContext().prefs().getBoolean(C.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && canEnterPictureInPicture()) {
                             requireView().keepScreenOn = player.isPlaying
@@ -544,6 +546,14 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun retry(item: String) {
         playbackService?.retry(item)
+    }
+
+    override fun prefetchStream(channelLogin: String) {
+        playbackService?.prefetchStream(channelLogin)
+    }
+
+    override fun liveStreamChannelId(): String? {
+        return playbackService?.takeIf { it.type == BasePlaybackService.STREAM }?.channelId
     }
 
     override fun onStop() {
