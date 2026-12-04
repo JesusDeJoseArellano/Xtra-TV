@@ -65,7 +65,7 @@ class TvRemoteTest {
                 .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-        waitFor("the Live list") { device.hasObject(By.text(FakeTwitch.channelName(0))) }
+        waitFor("the Live list") { device.hasObject(channelCard(0)) }
     }
 
     @After
@@ -92,7 +92,7 @@ class TvRemoteTest {
             assertEquals("Tab after ${it + 1} presses of Down. ${describeFocus()}", "Live", selectedTab())
         }
         assertTrue("Focus should still be on a Live card. ${describeFocus()}", focusInList())
-        assertTrue("The last channel should be reachable", device.hasObject(By.text(FakeTwitch.channelName(FakeTwitch.CHANNELS - 1))))
+        assertTrue("The last channel should be reachable", device.hasObject(channelCard(FakeTwitch.CHANNELS - 1)))
     }
 
     /** Back used to shrink the player into a small window in the corner. */
@@ -136,6 +136,9 @@ class TvRemoteTest {
             waitFor("the log") { device.hasObject(By.text(app.getString(R.string.ad_filter_log_close))) }
         }
     }
+
+    /** A channel's card: its name is shown as "Name(login)". */
+    private fun channelCard(index: Int) = By.textStartsWith(FakeTwitch.channelName(index) + "(")
 
     private fun openFirstStream() {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
