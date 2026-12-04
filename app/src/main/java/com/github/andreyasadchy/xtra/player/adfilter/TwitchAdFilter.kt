@@ -42,7 +42,10 @@ import kotlin.time.Instant
  *   then the closest resolution. A lower quality is used when it's the only ad-free one.
  * - The backup search runs in the background and a playlist refresh waits for it at most
  *   [AdFilterConfig.searchBudgetMs], so slow token requests can't empty the player's live buffer.
- * - If no backup is playable, the break is filled from the broadcast's live archive (its VOD,
+ * - If no backup is playable and the user has set an ad break proxy (a server in a country
+ *   without Twitch ads, e.g. luminous-ttv; [loadProxyMasterUrl]), the stream is loaded through it.
+ *   Only then: the proxy never sees normal viewing.
+ * - If that doesn't help either, the break is filled from the broadcast's live archive (its VOD,
  *   which Twitch records while the stream is live and which has no stitched ads), when there is
  *   one. The archive runs behind live, so the picture waits until the archive has recorded what
  *   comes after what was already played, then plays the stream as recorded; once the break is
@@ -67,6 +70,8 @@ import kotlin.time.Instant
  * @param config tunable values; see [AdFilterConfig]
  * @param loadArchiveMasterUrl returns the multivariant playlist URL of this broadcast's live
  * archive (VOD), or null if there is none
+ * @param loadProxyMasterUrl returns the ad break proxy's multivariant playlist URL for this
+ * channel, or null if none is set
  * @param log receives one line per event during ad breaks
  * @param clock milliseconds, for tests
  */
@@ -77,6 +82,7 @@ class TwitchAdFilter(
     private val config: AdFilterConfig = AdFilterConfig.DEFAULT,
     private val loadArchiveMasterUrl: () -> String? = { null },
     private val log: (String) -> Unit = {},
+    private val loadProxyMasterUrl: () -> String? = { null },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
 
@@ -163,6 +169,13 @@ class TwitchAdFilter(
     private var archiveRetryAt = 0L
     private val archiveLoading = AtomicBoolean(false)
 
+    /** The ad break proxy's variants and when they were loaded. */
+    @Volatile
+    private var proxyVariants: Pair<Long, List<Variant>>? = null
+
+    @Volatile
+    private var proxyRetryAt = 0L
+
     /** Wall-clock time of the broadcast's start, from the live playlists (PROGRAM-DATE-TIME minus ELAPSED-SECS). */
     @Volatile
     private var broadcastStartMs: Long? = null
@@ -209,6 +222,10 @@ class TwitchAdFilter(
         } else {
             try {
                 cleanPlaylist(key, target, preroll)
+            } catch (e: Exception) {
+                null
+            } ?: try {
+                proxyPlaylist(target)
             } catch (e: Exception) {
                 null
             } ?: if (config.archiveFill) {
@@ -417,6 +434,40 @@ class TwitchAdFilter(
         return if (preroll) (config.prerollTypes + config.backupTypes).distinct() else config.backupTypes
     }
 
+    /**
+     * The stream through the ad break proxy, if one is set and its newest segments are live.
+     * Waits at most the search budget; a proxy that fails is asked again after [PROXY_RETRY_MS].
+     */
+    private fun proxyPlaylist(target: Variant?): Clean? {
+        if (now() < proxyRetryAt) return null
+        val masterUrl = loadProxyMasterUrl() ?: return null
+        val result = try {
+            searchPool.submit(Callable {
+                val variants = proxyVariants?.takeIf { now() - it.first < SESSION_MAX_AGE_MS / 2 }?.second
+                    ?: fetchText(masterUrl)?.let { parseVariants(it, masterUrl) }?.takeIf { it.isNotEmpty() }?.also { proxyVariants = now() to it }
+                    ?: return@Callable null
+                val pick = pickVariant(variants, target) ?: return@Callable null
+                val text = fetchText(pick.url) ?: return@Callable null
+                Triple(pick, text, analyze(text, config))
+            }).get(config.searchBudgetMs, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            null
+        }
+        if (result == null) {
+            proxyVariants = null
+            proxyRetryAt = now() + PROXY_RETRY_MS
+            log("proxy: no answer, trying again in ${PROXY_RETRY_MS / 1000}s")
+            return null
+        }
+        val (pick, text, info) = result
+        if (!info.playable) {
+            proxyVariants = null
+            log("proxy: has ads too")
+            return null
+        }
+        return Clean(text, pick.url, SOURCE_PROXY, isSameQuality(pick, target), info.ads, "proxy ${pick.name.ifEmpty { pick.resolution ?: "" }}".trim())
+    }
+
     /** Remembers when the broadcast started, from a live playlist's first segment. */
     private fun updateBroadcastStart(text: String) {
         var elapsed: Double? = null
@@ -537,6 +588,10 @@ class TwitchAdFilter(
         const val AD_SIGNIFIER = "stitched"
         private const val SOURCE_PRIMARY = "primary"
         private const val SOURCE_ARCHIVE = "archive"
+        private const val SOURCE_PROXY = "proxy"
+
+        /** Wait before asking the ad break proxy again after it failed. */
+        private const val PROXY_RETRY_MS = 30_000L
 
         /** Live segments that must end a playlist with ads for it to be played (with the ads cut out). */
         val MIN_LIVE_TAIL = AdFilterConfig.DEFAULT.minLiveTail

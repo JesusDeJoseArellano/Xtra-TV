@@ -100,6 +100,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.schedule
 import kotlin.concurrent.scheduleAtFixedRate
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(UnstableApi::class)
@@ -535,6 +536,18 @@ class ExoPlayerService : BasePlaybackService() {
             }.build()
             this.player = player
             player.addListener(playerListener)
+            // Lower the quality if this TV can't decode the stream in time (see onDroppedFrames)
+            qualityCap()?.let { (height, fps) ->
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setMaxVideoSize(Int.MAX_VALUE, height)
+                    .setMaxVideoFrameRate(fps)
+                    .build()
+            }
+            player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                    onDroppedFrames(droppedFrames, elapsedMs)
+                }
+            })
             val session = MediaSession(this, "ExoPlayerService")
             this.session = session
             session.setCallback(sessionCallback)
@@ -867,6 +880,11 @@ class ExoPlayerService : BasePlaybackService() {
             config = AdFilterConfigStore.current.let { if (archiveFill) it else it.copy(archiveFill = false) },
             loadArchiveMasterUrl = { runBlocking { loadArchiveMasterUrl(channelLogin) } },
             log = AdFilterLog::log,
+            // Only during ad breaks with nothing ad-free; "$channel" in the address is the channel's login
+            loadProxyMasterUrl = {
+                prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }
+                    ?.replace("\$channel", channelLogin.lowercase())
+            },
         )
     }
 
@@ -1445,6 +1463,63 @@ class ExoPlayerService : BasePlaybackService() {
     }
 
     private var lastQuickRecovery = 0L
+
+    /** When the last heavy burst of dropped frames was seen, and when the quality last changed. */
+    private var lastDropBurst = 0L
+    private var lastQualityStepDown = 0L
+
+    /**
+     * The quality limit remembered for this TV after it dropped frames, as (height, frame rate),
+     * or null. Applied to Auto quality and to the default quality of new streams.
+     */
+    private fun qualityCap(): Pair<Int, Int>? {
+        val cap = prefs().getString(C.PLAYER_QUALITY_CAP, null)?.takeIf { it.isNotBlank() } ?: return null
+        val height = cap.substringBefore('p').toIntOrNull() ?: return null
+        val fps = cap.substringAfter('p', "").toIntOrNull() ?: 60
+        return height to fps
+    }
+
+    /**
+     * ExoPlayer reports dropped frames in batches (every 50, and when playback stops). Two heavy
+     * bursts (5+ frames dropped per second) within a minute, while playing normally and not just
+     * after starting or switching quality, mean this TV can't decode the stream in time: step
+     * down one quality, remember that limit for this TV, and say so. Settings can remove the limit.
+     */
+    private fun onDroppedFrames(droppedFrames: Int, elapsedMs: Long) {
+        val player = player ?: return
+        if (!prefs().getBoolean(C.PLAYER_LOWER_QUALITY_ON_DROPS, true)) return
+        if (!player.isPlaying || elapsedMs <= 0 || droppedFrames * 1000L / elapsedMs < 5) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastQualityStepDown < 30_000L) return
+        if (now - lastDropBurst > 60_000L) {
+            lastDropBurst = now
+            return
+        }
+        lastDropBurst = 0L
+        val format = player.videoFormat ?: return
+        val height = format.height.takeIf { it > 0 } ?: return
+        val fps = format.frameRate.takeIf { it > 0f } ?: 30f
+        val list = qualities ?: return
+        // The next quality below the one playing: lower resolution, or the same at a lower frame rate
+        val lower = list.firstOrNull { q ->
+            val res = q.resolution ?: return@firstOrNull false
+            q.name != VideoQuality.AUTO_QUALITY && q.name != VideoQuality.AUDIO_ONLY_QUALITY && q.name != VideoQuality.CHAT_ONLY_QUALITY &&
+                    (res < height || (res == height && (q.frameRate ?: 30f) < fps - 1f))
+        } ?: return
+        lastQualityStepDown = now
+        val capFps = (lower.frameRate ?: 30f).roundToInt()
+        prefs().edit { putString(C.PLAYER_QUALITY_CAP, "${lower.resolution}p$capFps") }
+        AdFilterLog.log("dropped frames at ${height}p${fps.roundToInt()}: lowering quality to ${lower.resolution}p$capFps and remembering that for this TV")
+        if (quality?.name == VideoQuality.AUTO_QUALITY) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(Int.MAX_VALUE, lower.resolution!!)
+                .setMaxVideoFrameRate(capFps)
+                .build()
+        } else {
+            changeQuality(lower)
+        }
+        serviceListener?.toast(getString(R.string.quality_lowered, "${lower.resolution}p$capFps"), Toast.LENGTH_LONG)
+    }
 
     /** At most one quick recovery (jump back to live) per [QUICK_RECOVERY_INTERVAL_MS]; after that, a full restart. */
     private fun canRecoverQuickly(): Boolean {

@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">登入 Twitch</string>
+    <string name="tv_login_instructions">用手機掃描 QR 碼，或前往 twitch.tv/activate 輸入此代碼：</string>
+    <string name="tv_login_browser">改用瀏覽器登入</string>
+    <string name="tv_home_channel_name">追隨的實況</string>
+    <string name="tv_no_other_followed_streams">沒有其他追隨的頻道正在實況</string>
+    <string name="ad_filter">封鎖廣告</string>
+    <string name="ad_filter_summary">廣告期間切換到無廣告的實況副本，或剪掉廣告。使用代理時不啟用。</string>
+    <string name="blocking_ads">正在封鎖廣告</string>
+    <string name="ad_filter_archive">用實況存檔填補廣告時段</string>
+    <string name="ad_filter_archive_summary">找不到無廣告實況時，廣告期間播放實況錄影（VOD），之後回到實況。僅限有儲存實況錄影的頻道。</string>
+    <string name="ad_filter_cushion">更流暢的廣告時段</string>
+    <string name="ad_filter_cushion_summary">比實況延遲約 8 秒播放，在尋找無廣告實況時畫面不中斷</string>
+    <string name="ad_filter_proxy">廣告時段代理</string>
+    <string name="ad_filter_proxy_summary">僅在廣告期間找不到無廣告實況時使用。回傳實況播放清單的代理伺服器位址，以 $channel 代表頻道，例如 https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true。代理可以看到你在看哪個頻道。留空：關閉。</string>
+    <string name="ad_filter_config_url">廣告封鎖設定檔</string>
+    <string name="lower_quality_on_drops">電視效能不足時降低畫質</string>
+    <string name="lower_quality_on_drops_summary">因掉幀導致畫面卡頓時，切換到低一階的畫質，並為這台電視記住</string>
+    <string name="quality_cap">這台電視的畫質上限</string>
+    <string name="quality_cap_none">無</string>
+    <string name="quality_cap_set">%1$s（按下以移除）</string>
+    <string name="quality_lowered">這台電視效能不足：畫質已降至 %1$s</string>
+    <string name="match_frame_rate">匹配影格率</string>
+    <string name="match_frame_rate_summary">將電視切換到適合實況的更新率（例如 50 fps 用 50 Hz），讓動作更流暢。部分電視切換時會短暫黑屏。</string>
+    <string name="update_whats_new">新功能：</string>
+    <string name="ad_filter_log">廣告封鎖與錯誤記錄</string>
+    <string name="ad_filter_log_summary">最近的廣告、播放器錯誤和當機。也儲存在 Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">尚無記錄。</string>
+    <string name="ad_filter_log_clear">清除</string>
+    <string name="ad_filter_log_close">關閉</string>
 </resources>

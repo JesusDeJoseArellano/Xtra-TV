@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Twitchにログイン</string>
+    <string name="tv_login_instructions">スマートフォンでQRコードを読み取るか、twitch.tv/activate にアクセスしてこのコードを入力してください:</string>
+    <string name="tv_login_browser">代わりにブラウザでログイン</string>
+    <string name="tv_home_channel_name">フォロー中の配信</string>
+    <string name="tv_no_other_followed_streams">ほかにライブ中のフォロー中チャンネルはありません</string>
+    <string name="ad_filter">広告をブロック</string>
+    <string name="ad_filter_summary">広告中は広告なしのストリームに切り替えるか、広告をカットします。プロキシ使用時は無効です。</string>
+    <string name="blocking_ads">広告をブロック中</string>
+    <string name="ad_filter_archive">広告をライブのアーカイブで埋める</string>
+    <string name="ad_filter_archive_summary">広告なしのストリームが見つからない場合、広告の間は配信の録画(VOD)を再生し、その後ライブに戻ります。配信を保存しているチャンネルのみ。</string>
+    <string name="ad_filter_cushion">よりスムーズな広告中の再生</string>
+    <string name="ad_filter_cushion_summary">ライブより約8秒遅れて再生し、広告なしのストリームを探す間も映像が止まらないようにします</string>
+    <string name="ad_filter_proxy">広告用プロキシ</string>
+    <string name="ad_filter_proxy_summary">広告中に広告なしのストリームが見つからない場合のみ使用します。ストリームのプレイリストを返すプロキシサーバーのアドレス。チャンネルは $channel で指定。例: https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true。プロキシには視聴中のチャンネルが見えます。空欄: オフ。</string>
+    <string name="ad_filter_config_url">広告ブロックの設定ファイル</string>
+    <string name="lower_quality_on_drops">このテレビで処理が追いつかない場合は画質を下げる</string>
+    <string name="lower_quality_on_drops_summary">フレーム落ちで映像がカクつくとき、ひとつ下の画質に切り替え、このテレビ用に記憶します</string>
+    <string name="quality_cap">このテレビの画質上限</string>
+    <string name="quality_cap_none">なし</string>
+    <string name="quality_cap_set">%1$s(押して解除)</string>
+    <string name="quality_lowered">このテレビでは処理が追いつきませんでした: 画質を %1$s に下げました</string>
+    <string name="match_frame_rate">フレームレートを合わせる</string>
+    <string name="match_frame_rate_summary">ストリームに合ったリフレッシュレート(例: 50fps なら 50Hz)にテレビを切り替え、動きを滑らかにします。切り替え時に一瞬暗くなるテレビもあります。</string>
+    <string name="update_whats_new">新機能:</string>
+    <string name="ad_filter_log">広告ブロックとエラーのログ</string>
+    <string name="ad_filter_log_summary">最近の広告、プレーヤーのエラー、クラッシュ。Android/data/…/files/adfilter-log.txt にも保存されます</string>
+    <string name="ad_filter_log_empty">まだ記録はありません。</string>
+    <string name="ad_filter_log_clear">消去</string>
+    <string name="ad_filter_log_close">閉じる</string>
 </resources>

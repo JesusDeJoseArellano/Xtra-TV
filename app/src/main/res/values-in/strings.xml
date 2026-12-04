@@ -579,4 +579,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Masuk ke Twitch</string>
+    <string name="tv_login_instructions">Pindai kode QR dengan ponsel Anda, atau buka twitch.tv/activate dan masukkan kode ini:</string>
+    <string name="tv_login_browser">Masuk dengan browser saja</string>
+    <string name="tv_home_channel_name">Yang diikuti sedang live</string>
+    <string name="tv_no_other_followed_streams">Tidak ada saluran lain yang diikuti sedang live</string>
+    <string name="ad_filter">Blokir iklan</string>
+    <string name="ad_filter_summary">Saat jeda iklan, beralih ke salinan stream tanpa iklan, atau potong iklannya. Tidak digunakan dengan proxy.</string>
+    <string name="blocking_ads">Memblokir iklan</string>
+    <string name="ad_filter_archive">Isi jeda iklan dari arsip siaran</string>
+    <string name="ad_filter_archive_summary">Jika tidak ada stream tanpa iklan, putar rekaman siaran (VOD) selama iklan, lalu kembali ke live. Hanya untuk saluran yang menyimpan siarannya.</string>
+    <string name="ad_filter_cushion">Jeda iklan lebih mulus</string>
+    <string name="ad_filter_cushion_summary">Putar sekitar 8 detik di belakang live, agar gambar tetap berjalan saat stream tanpa iklan dicari</string>
+    <string name="ad_filter_proxy">Proxy jeda iklan</string>
+    <string name="ad_filter_proxy_summary">Hanya digunakan saat jeda iklan jika tidak ada stream tanpa iklan. Alamat server proxy yang mengembalikan playlist stream, dengan $channel untuk saluran, mis. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Proxy dapat melihat saluran yang Anda tonton. Kosong: mati.</string>
+    <string name="ad_filter_config_url">File pengaturan pemblokir iklan</string>
+    <string name="lower_quality_on_drops">Turunkan kualitas jika TV ini tidak sanggup</string>
+    <string name="lower_quality_on_drops_summary">Saat gambar tersendat karena frame hilang, beralih ke kualitas lebih rendah berikutnya dan ingat untuk TV ini</string>
+    <string name="quality_cap">Batas kualitas untuk TV ini</string>
+    <string name="quality_cap_none">Tidak ada</string>
+    <string name="quality_cap_set">%1$s (tekan untuk menghapus)</string>
+    <string name="quality_lowered">TV ini tidak sanggup: kualitas diturunkan ke %1$s</string>
+    <string name="match_frame_rate">Sesuaikan frame rate</string>
+    <string name="match_frame_rate_summary">Ubah TV ke refresh rate yang sesuai dengan stream (mis. 50 Hz untuk 50 fps) agar gerakan lebih mulus. Beberapa TV menjadi hitam sesaat saat beralih.</string>
+    <string name="update_whats_new">Yang baru:</string>
+    <string name="ad_filter_log">Log pemblokir iklan &amp; kesalahan</string>
+    <string name="ad_filter_log_summary">Jeda iklan terbaru, kesalahan pemutar, dan crash. Juga disimpan di Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Belum ada yang dicatat.</string>
+    <string name="ad_filter_log_clear">Hapus</string>
+    <string name="ad_filter_log_close">Tutup</string>
 </resources>

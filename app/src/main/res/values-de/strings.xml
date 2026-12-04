@@ -578,4 +578,33 @@
     <string name="starting_proxy">Proxy wird gestartet</string>
     <string name="stopping_proxy">Proxy wird gestoppt</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Bei Twitch anmelden</string>
+    <string name="tv_login_instructions">Scanne den QR-Code mit deinem Handy oder gehe zu twitch.tv/activate und gib diesen Code ein:</string>
+    <string name="tv_login_browser">Stattdessen im Browser anmelden</string>
+    <string name="tv_home_channel_name">Gefolgte Kanäle live</string>
+    <string name="tv_no_other_followed_streams">Keine anderen gefolgten Kanäle sind live</string>
+    <string name="ad_filter">Werbung blockieren</string>
+    <string name="ad_filter_summary">Während Werbepausen zu einer werbefreien Kopie des Streams wechseln oder die Werbung herausschneiden. Nicht mit einem Proxy verwendet.</string>
+    <string name="blocking_ads">Werbung wird blockiert</string>
+    <string name="ad_filter_archive">Werbepausen mit dem Live-Archiv füllen</string>
+    <string name="ad_filter_archive_summary">Wenn kein werbefreier Stream gefunden wird, während der Werbung die Aufzeichnung (VOD) der Übertragung abspielen und danach zurück zu Live springen. Nur bei Kanälen, die ihre Übertragungen speichern.</string>
+    <string name="ad_filter_cushion">Flüssigere Werbepausen</string>
+    <string name="ad_filter_cushion_summary">Etwa 8 Sekunden hinter Live abspielen, damit das Bild weiterläuft, während ein werbefreier Stream gesucht wird</string>
+    <string name="ad_filter_proxy">Proxy für Werbepausen</string>
+    <string name="ad_filter_proxy_summary">Wird nur während einer Werbepause verwendet, wenn kein werbefreier Stream gefunden wird. Adresse eines Proxy-Servers, der die Playlist des Streams liefert, mit $channel für den Kanal, z. B. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Der Proxy sieht, welchen Kanal du schaust. Leer: aus.</string>
+    <string name="ad_filter_config_url">Einstellungsdatei für den Werbeblocker</string>
+    <string name="lower_quality_on_drops">Qualität senken, wenn dieser Fernseher nicht mithält</string>
+    <string name="lower_quality_on_drops_summary">Wenn das Bild ruckelt, weil Frames verloren gehen, zur nächstniedrigeren Qualität wechseln und sie für diesen Fernseher merken</string>
+    <string name="quality_cap">Qualitätsgrenze für diesen Fernseher</string>
+    <string name="quality_cap_none">Keine</string>
+    <string name="quality_cap_set">%1$s (drücken zum Entfernen)</string>
+    <string name="quality_lowered">Dieser Fernseher kam nicht mit: Qualität auf %1$s gesenkt</string>
+    <string name="match_frame_rate">Bildrate anpassen</string>
+    <string name="match_frame_rate_summary">Den Fernseher auf eine zum Stream passende Bildwiederholrate umschalten (z. B. 50 Hz bei 50 fps) für flüssigere Bewegungen. Manche Fernseher werden beim Umschalten kurz schwarz.</string>
+    <string name="update_whats_new">Neuigkeiten:</string>
+    <string name="ad_filter_log">Werbeblocker- &amp; Fehlerprotokoll</string>
+    <string name="ad_filter_log_summary">Letzte Werbepausen, Player-Fehler und Abstürze. Wird auch in Android/data/…/files/adfilter-log.txt gespeichert</string>
+    <string name="ad_filter_log_empty">Noch nichts protokolliert.</string>
+    <string name="ad_filter_log_clear">Leeren</string>
+    <string name="ad_filter_log_close">Schließen</string>
 </resources>

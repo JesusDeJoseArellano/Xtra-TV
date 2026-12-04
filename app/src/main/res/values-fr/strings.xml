@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Se connecter à Twitch</string>
+    <string name="tv_login_instructions">Scannez le QR code avec votre téléphone, ou allez sur twitch.tv/activate et saisissez ce code :</string>
+    <string name="tv_login_browser">Se connecter avec le navigateur à la place</string>
+    <string name="tv_home_channel_name">Chaînes suivies en direct</string>
+    <string name="tv_no_other_followed_streams">Aucune autre chaîne suivie n\'est en direct</string>
+    <string name="ad_filter">Bloquer les pubs</string>
+    <string name="ad_filter_summary">Pendant les coupures publicitaires, passer à une copie du stream sans pub, ou couper les pubs. Non utilisé avec un proxy.</string>
+    <string name="blocking_ads">Blocage des pubs</string>
+    <string name="ad_filter_archive">Combler les pubs avec l\'archive du direct</string>
+    <string name="ad_filter_archive_summary">Si aucun stream sans pub n\'est trouvé, lire l\'enregistrement (VOD) de la diffusion pendant la pub, puis revenir au direct. Uniquement pour les chaînes qui enregistrent leurs diffusions.</string>
+    <string name="ad_filter_cushion">Coupures pub plus fluides</string>
+    <string name="ad_filter_cushion_summary">Lire environ 8 secondes derrière le direct, pour que l\'image continue pendant la recherche d\'un stream sans pub</string>
+    <string name="ad_filter_proxy">Proxy pour les pubs</string>
+    <string name="ad_filter_proxy_summary">Utilisé seulement pendant une pub quand aucun stream sans pub n\'est trouvé. Adresse d\'un serveur proxy qui renvoie la playlist du stream, avec $channel pour la chaîne, p. ex. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Le proxy voit quelle chaîne vous regardez. Vide : désactivé.</string>
+    <string name="ad_filter_config_url">Fichier de réglages du blocage des pubs</string>
+    <string name="lower_quality_on_drops">Baisser la qualité si cette TV ne suit pas</string>
+    <string name="lower_quality_on_drops_summary">Quand l\'image saccade parce que des images sont perdues, passer à la qualité inférieure et la retenir pour cette TV</string>
+    <string name="quality_cap">Limite de qualité pour cette TV</string>
+    <string name="quality_cap_none">Aucune</string>
+    <string name="quality_cap_set">%1$s (appuyer pour retirer)</string>
+    <string name="quality_lowered">Cette TV ne suivait pas : qualité baissée à %1$s</string>
+    <string name="match_frame_rate">Adapter la fréquence d\'images</string>
+    <string name="match_frame_rate_summary">Régler la TV sur une fréquence adaptée au stream (p. ex. 50 Hz pour 50 ips) pour des mouvements plus fluides. Certaines TV deviennent noires un instant lors du changement.</string>
+    <string name="update_whats_new">Nouveautés :</string>
+    <string name="ad_filter_log">Journal du blocage des pubs et des erreurs</string>
+    <string name="ad_filter_log_summary">Dernières pubs, erreurs du lecteur et plantages. Aussi enregistré dans Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Rien d\'enregistré pour l\'instant.</string>
+    <string name="ad_filter_log_clear">Effacer</string>
+    <string name="ad_filter_log_close">Fermer</string>
 </resources>

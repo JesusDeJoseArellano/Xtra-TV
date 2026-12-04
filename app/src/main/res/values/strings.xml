@@ -598,25 +598,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
-    <string name="tv_login_title" tools:ignore="MissingTranslation">Log in to Twitch</string>
-    <string name="tv_login_instructions" tools:ignore="MissingTranslation">Scan the QR code with your phone, or go to twitch.tv/activate and enter this code:</string>
-    <string name="tv_login_browser" tools:ignore="MissingTranslation">Log in with the browser instead</string>
-    <string name="tv_home_channel_name" tools:ignore="MissingTranslation">Followed live</string>
-    <string name="tv_no_other_followed_streams" tools:ignore="MissingTranslation">No other followed channels are live</string>
-    <string name="ad_filter" tools:ignore="MissingTranslation">Block ads</string>
-    <string name="ad_filter_summary" tools:ignore="MissingTranslation">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
-    <string name="blocking_ads" tools:ignore="MissingTranslation">Blocking ads</string>
-    <string name="ad_filter_archive" tools:ignore="MissingTranslation">Fill ad breaks from the live archive</string>
-    <string name="ad_filter_archive_summary" tools:ignore="MissingTranslation">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
-    <string name="ad_filter_cushion" tools:ignore="MissingTranslation">Smoother ad breaks</string>
-    <string name="ad_filter_cushion_summary" tools:ignore="MissingTranslation">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
-    <string name="ad_filter_config_url" tools:ignore="MissingTranslation">Ad blocking settings file</string>
-    <string name="match_frame_rate" tools:ignore="MissingTranslation">Match frame rate</string>
-    <string name="match_frame_rate_summary" tools:ignore="MissingTranslation">Switch the TV to a refresh rate that fits the stream (e.g. 50 Hz for 50 fps) for smoother motion. Some TVs go black for a moment when switching.</string>
-    <string name="update_whats_new" tools:ignore="MissingTranslation">What\'s new:</string>
-    <string name="ad_filter_log" tools:ignore="MissingTranslation">Ad blocking &amp; error log</string>
-    <string name="ad_filter_log_summary" tools:ignore="MissingTranslation">Recent ad breaks, player errors and crashes. Also saved to Android/data/…/files/adfilter-log.txt</string>
-    <string name="ad_filter_log_empty" tools:ignore="MissingTranslation">Nothing logged yet.</string>
-    <string name="ad_filter_log_clear" tools:ignore="MissingTranslation">Clear</string>
-    <string name="ad_filter_log_close" tools:ignore="MissingTranslation">Close</string>
+    <string name="tv_login_title">Log in to Twitch</string>
+    <string name="tv_login_instructions">Scan the QR code with your phone, or go to twitch.tv/activate and enter this code:</string>
+    <string name="tv_login_browser">Log in with the browser instead</string>
+    <string name="tv_home_channel_name">Followed live</string>
+    <string name="tv_no_other_followed_streams">No other followed channels are live</string>
+    <string name="ad_filter">Block ads</string>
+    <string name="ad_filter_summary">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
+    <string name="blocking_ads">Blocking ads</string>
+    <string name="ad_filter_archive">Fill ad breaks from the live archive</string>
+    <string name="ad_filter_archive_summary">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
+    <string name="ad_filter_cushion">Smoother ad breaks</string>
+    <string name="ad_filter_cushion_summary">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
+    <string name="ad_filter_proxy">Ad break proxy</string>
+    <string name="ad_filter_proxy_summary">Only used during an ad break when no ad-free stream is found. Address of a proxy server that returns the stream\'s playlist, with $channel for the channel, e.g. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. The proxy sees which channel you watch. Empty: off.</string>
+    <string name="ad_filter_config_url">Ad blocking settings file</string>
+    <string name="lower_quality_on_drops">Lower the quality if this TV can\'t keep up</string>
+    <string name="lower_quality_on_drops_summary">When the picture stutters because frames are dropped, switch to the next lower quality and remember it for this TV</string>
+    <string name="quality_cap">Quality limit for this TV</string>
+    <string name="quality_cap_none">None</string>
+    <string name="quality_cap_set">%1$s (press to remove)</string>
+    <string name="quality_lowered">This TV couldn\'t keep up: quality lowered to %1$s</string>
+    <string name="match_frame_rate">Match frame rate</string>
+    <string name="match_frame_rate_summary">Switch the TV to a refresh rate that fits the stream (e.g. 50 Hz for 50 fps) for smoother motion. Some TVs go black for a moment when switching.</string>
+    <string name="update_whats_new">What\'s new:</string>
+    <string name="ad_filter_log">Ad blocking &amp; error log</string>
+    <string name="ad_filter_log_summary">Recent ad breaks, player errors and crashes. Also saved to Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Nothing logged yet.</string>
+    <string name="ad_filter_log_clear">Clear</string>
+    <string name="ad_filter_log_close">Close</string>
 </resources>

@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">تسجيل الدخول إلى Twitch</string>
+    <string name="tv_login_instructions">امسح رمز QR بهاتفك، أو انتقل إلى twitch.tv/activate وأدخل هذا الرمز:</string>
+    <string name="tv_login_browser">تسجيل الدخول عبر المتصفح بدلاً من ذلك</string>
+    <string name="tv_home_channel_name">المتابَعون المباشرون</string>
+    <string name="tv_no_other_followed_streams">لا توجد قنوات متابَعة أخرى في بث مباشر</string>
+    <string name="ad_filter">حظر الإعلانات</string>
+    <string name="ad_filter_summary">أثناء فواصل الإعلانات، التبديل إلى نسخة من البث بدون إعلانات، أو قص الإعلانات. لا يُستخدم مع وكيل.</string>
+    <string name="blocking_ads">جارٍ حظر الإعلانات</string>
+    <string name="ad_filter_archive">ملء فواصل الإعلانات من أرشيف البث</string>
+    <string name="ad_filter_archive_summary">إذا لم يُعثر على بث بدون إعلانات، تشغيل تسجيل البث (VOD) أثناء الإعلان ثم العودة إلى المباشر. فقط للقنوات التي تحفظ بثوثها.</string>
+    <string name="ad_filter_cushion">فواصل إعلانية أكثر سلاسة</string>
+    <string name="ad_filter_cushion_summary">التشغيل متأخراً نحو 8 ثوانٍ عن المباشر، لتستمر الصورة أثناء البحث عن بث بدون إعلانات</string>
+    <string name="ad_filter_proxy">وكيل فواصل الإعلانات</string>
+    <string name="ad_filter_proxy_summary">يُستخدم فقط أثناء فاصل إعلاني عندما لا يُعثر على بث بدون إعلانات. عنوان خادم وكيل يعيد قائمة تشغيل البث، مع $channel للقناة، مثل https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. يرى الوكيل القناة التي تشاهدها. فارغ: متوقف.</string>
+    <string name="ad_filter_config_url">ملف إعدادات حظر الإعلانات</string>
+    <string name="lower_quality_on_drops">خفض الجودة إذا لم يتمكن هذا التلفاز من المواكبة</string>
+    <string name="lower_quality_on_drops_summary">عندما تتقطع الصورة بسبب فقدان الإطارات، التبديل إلى الجودة الأدنى التالية وتذكرها لهذا التلفاز</string>
+    <string name="quality_cap">حد الجودة لهذا التلفاز</string>
+    <string name="quality_cap_none">لا يوجد</string>
+    <string name="quality_cap_set">%1$s (اضغط للإزالة)</string>
+    <string name="quality_lowered">لم يتمكن هذا التلفاز من المواكبة: خُفضت الجودة إلى %1$s</string>
+    <string name="match_frame_rate">مطابقة معدل الإطارات</string>
+    <string name="match_frame_rate_summary">تبديل التلفاز إلى معدل تحديث يناسب البث (مثل 50 هرتز لـ 50 إطاراً/ث) لحركة أكثر سلاسة. بعض أجهزة التلفاز تصبح سوداء للحظة عند التبديل.</string>
+    <string name="update_whats_new">الجديد:</string>
+    <string name="ad_filter_log">سجل حظر الإعلانات والأخطاء</string>
+    <string name="ad_filter_log_summary">فواصل الإعلانات الأخيرة وأخطاء المشغل والأعطال. يُحفظ أيضاً في Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">لا يوجد شيء مسجل بعد.</string>
+    <string name="ad_filter_log_clear">مسح</string>
+    <string name="ad_filter_log_close">إغلاق</string>
 </resources>

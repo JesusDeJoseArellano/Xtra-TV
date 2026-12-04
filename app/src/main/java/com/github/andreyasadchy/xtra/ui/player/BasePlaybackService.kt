@@ -164,6 +164,16 @@ abstract class BasePlaybackService : LifecycleService() {
             VideoQuality.CHAT_ONLY_QUALITY -> qualities?.find { it.name == VideoQuality.CHAT_ONLY_QUALITY }
             else -> findQuality(defaultQuality)
         } ?: qualities?.firstOrNull()
+        // Not above the limit remembered for this TV after it dropped frames
+        prefs().getString(C.PLAYER_QUALITY_CAP, null)?.takeIf { it.isNotBlank() }?.let { cap ->
+            val capHeight = cap.substringBefore('p').toIntOrNull() ?: return@let
+            val capFps = cap.substringAfter('p', "").toIntOrNull() ?: 60
+            val current = quality
+            val res = current?.resolution
+            if (res != null && (res > capHeight || (res == capHeight && (current.frameRate ?: 30f) > capFps + 1f))) {
+                quality = findQuality(cap) ?: current
+            }
+        }
     }
 
     private fun findQuality(targetQualityString: String?): VideoQuality? {
