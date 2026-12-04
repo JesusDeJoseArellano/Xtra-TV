@@ -99,6 +99,8 @@ import com.github.andreyasadchy.xtra.model.gql.stream.ViewerCountResponse
 import com.github.andreyasadchy.xtra.model.gql.tag.TagResponse
 import com.github.andreyasadchy.xtra.model.gql.video.VideoGamesResponse
 import com.github.andreyasadchy.xtra.model.gql.video.VideoMessagesResponse
+import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
+import com.github.andreyasadchy.xtra.player.adfilter.GqlHashes
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.NetworkUtils
 import com.github.andreyasadchy.xtra.util.NetworkUtils.executeAsync
@@ -206,7 +208,9 @@ class GraphQLRepository(
         }
     }
 
-    private suspend fun sendPersistedQuery(networkLibrary: String?, headers: Map<String, String>, body: String): String = withContext(Dispatchers.IO) {
+    private suspend fun sendPersistedQuery(networkLibrary: String?, headers: Map<String, String>, requestBody: String): String = withContext(Dispatchers.IO) {
+        // Query hashes Twitch has changed since this version, from the settings file (adfilter-config.json)
+        val body = GqlHashes.apply(requestBody, AdFilterConfigStore.current.gqlHashes)
         val url = "https://gql.twitch.tv/gql"
         when {
             networkLibrary == C.HTTP_ENGINE && httpEngine.value != null -> @SuppressLint("NewApi") {

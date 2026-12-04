@@ -16,5 +16,6 @@
   "minLiveTail": 2,
   "archiveFill": true,
   "archiveSegments": 6,
-  "cushionMs": 8000
+  "cushionMs": 8000,
+  "gqlHashes": {}
 }

@@ -51,6 +51,23 @@ class XtraApp : Application(), SingletonImageLoader.Factory {
             systemHandler?.uncaughtException(thread, throwable)
         }
         xtraModule = XtraModule(this)
+        // Ad blocking and Twitch query settings from the settings file: applied from the cache now,
+        // downloaded again in the background when due, so every Twitch request uses them
+        Thread {
+            try {
+                val client = xtraModule.okHttpClient.value
+                com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore.refresh(
+                    prefs().getString(C.PLAYER_AD_FILTER_CONFIG_URL, com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore.DEFAULT_URL),
+                    java.io.File(filesDir, "adfilter-config.json"),
+                    { url ->
+                        client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
+                            if (response.isSuccessful) response.body.string() else null
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+            }
+        }.start()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val conscrypt = Conscrypt.newProvider()
             Security.insertProviderAt(conscrypt, 1)
