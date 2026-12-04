@@ -27,6 +27,9 @@ import com.google.android.material.tabs.TabLayout
  * - When the screen opens with nothing focused, focus starts on the selected tab.
  * - Down from the tab bar moves focus into the page that is showing. If that page has nothing to
  *   focus yet (still loading or refreshing), focus stays on the tab.
+ * - Down, Left and Right never move focus out of the page that is showing (a "fence"): where
+ *   Android's focus search would leave it (e.g. at the bottom of a list whose next rows are still
+ *   loading), focus stays put and the list scrolls a bit instead, so more of it loads.
  * - Only the page that is showing can take focus. The pager keeps the other tabs' pages loaded
  *   next to it, and Android's own focus search could otherwise land on one of their cards and
  *   switch tabs (Down on Live jumping to Channels).
@@ -129,7 +132,9 @@ fun handleTvTabKey(focused: View, event: KeyEvent): Boolean {
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> openFocusedTab(focused, event)
         KeyEvent.KEYCODE_BACK -> backToTabs(focused, event)
         KeyEvent.KEYCODE_DPAD_UP -> event.action == KeyEvent.ACTION_DOWN && moveUpToTabs(focused)
-        KeyEvent.KEYCODE_DPAD_DOWN -> event.action == KeyEvent.ACTION_DOWN && moveDownToPage(focused)
+        KeyEvent.KEYCODE_DPAD_DOWN -> event.action == KeyEvent.ACTION_DOWN && (moveDownToPage(focused) || keepInPage(focused, View.FOCUS_DOWN))
+        KeyEvent.KEYCODE_DPAD_LEFT -> event.action == KeyEvent.ACTION_DOWN && keepInPage(focused, View.FOCUS_LEFT)
+        KeyEvent.KEYCODE_DPAD_RIGHT -> event.action == KeyEvent.ACTION_DOWN && keepInPage(focused, View.FOCUS_RIGHT)
         else -> false
     }
 }
@@ -170,6 +175,35 @@ private fun backToTabs(focused: View, event: KeyEvent): Boolean {
                 selectedTab.requestFocus()
             }
             return true
+        }
+        parent = parent.parent
+    }
+    return false
+}
+
+/**
+ * Returns true (the key is used up) if moving focus in [direction] from [focused], a view in a
+ * pager page, would leave that page; focus then stays, and for Down the list scrolls by about a
+ * row. Returns false to let the move happen normally.
+ */
+private fun keepInPage(focused: View, direction: Int): Boolean {
+    var list: RecyclerView? = null
+    var parent = focused.parent
+    while (parent is View) {
+        if (parent is ViewPager2) {
+            if (parent.getTag(R.id.tv_tab_layout) !is TabLayout) return false
+            val pages = parent.getChildAt(0) as? RecyclerView ?: return false
+            val page = pages.layoutManager?.findViewByPosition(parent.currentItem) ?: return false
+            if (!focused.isInside(page)) return false
+            val next = focused.focusSearch(direction)
+            if (next == null || next.isInside(page)) return false
+            if (direction == View.FOCUS_DOWN) {
+                list?.smoothScrollBy(0, focused.height.coerceAtLeast(1))
+            }
+            return true
+        }
+        if (list == null && parent is RecyclerView && parent.layoutManager?.canScrollVertically() == true) {
+            list = parent
         }
         parent = parent.parent
     }
