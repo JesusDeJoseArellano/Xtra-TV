@@ -125,7 +125,9 @@ class ConsensusTimeline(
         val healthy = sources.filter { it.snapshot != null && nowMs - it.snapshot.takenAtMs <= staleMs(it.snapshot) }
         remember(out, sources)
         if (out.pointer == null) {
-            out.pointer = startingPoint(out, sources, archive)
+            // Nothing live anywhere yet (every session opened on a pre-roll): start anyway, so the
+            // recording can fill it.
+            out.pointer = startingPoint(out, sources, archive) ?: if (plan.isEmpty() && nextUndecided == null) nextOutSeq else null
         }
         var guard = 0
         while (out.pointer != null && guard++ < MAX_STEPS) {
@@ -197,7 +199,7 @@ class ConsensusTimeline(
 
     /** Where a quality's playlist starts (or starts again after falling behind). */
     private fun startingPoint(out: Output, sources: List<Source>, archive: List<ArchiveSegment>?, after: Long? = null): Long? {
-        if (nextUndecided == null) {
+        if (nextUndecided == null && plan.isEmpty()) {
             // The first playlist: from the oldest live segment of the first session that has one.
             val start = sources.firstNotNullOfOrNull { it.snapshot?.oldestLiveSeq } ?: return null
             nextUndecided = start
@@ -233,10 +235,21 @@ class ConsensusTimeline(
 
     /** Decides what's played next (a live segment, or the recording); false if nothing can be yet. */
     private fun extend(out: Output, sources: List<Source>, healthy: List<Source>, archive: List<ArchiveSegment>?, nowMs: Long): Boolean {
-        val s = nextUndecided ?: return false
         val last = plan.lastEntry()?.value
-        val picked = pick(out, s, sources, (last as? Item.Live)?.source)
-        if (picked != null) {
+        if (nextUndecided == null) {
+            // Only the recording has been played so far (every session opened on a pre-roll):
+            // live video starts with the first a session has.
+            nextUndecided = sources.firstNotNullOfOrNull { it.snapshot?.oldestLiveSeq } ?: out.memory.keys.firstOrNull()
+        }
+        val s = nextUndecided
+        if (s != null && last is Item.Archive && isBeforeRecordingEnd(s, last, out)) {
+            // Back from the recording: don't play again what it already showed.
+            nextUndecided = s + 1
+            gapSinceLast = true
+            return true
+        }
+        val picked = s?.let { pick(out, it, sources, (last as? Item.Live)?.source) }
+        if (s != null && picked != null) {
             val (source, segment) = picked
             val switched = last != null && last.source != source
             if (switched) {
@@ -255,7 +268,7 @@ class ConsensusTimeline(
             gapSinceLast = false
             return true
         }
-        if (canLeaveOut(s, out, healthy, nowMs)) {
+        if (s != null && canLeaveOut(s, out, healthy, nowMs)) {
             nextUndecided = s + 1
             blocked = null
             leftOut++
@@ -269,11 +282,11 @@ class ConsensusTimeline(
         }
         val since = allAdsSinceMs ?: nowMs.also {
             allAdsSinceMs = it
-            log("every session is in an ad: waiting at segment $s")
+            log("every session is in an ad: waiting" + (s?.let { " at segment $it" } ?: ""))
         }
         if (archive != null && (inArchive || nowMs - since >= archiveAfterMs)) {
             val next = nextArchiveSegment(last, archive) ?: return false
-            if (!inArchive) log("filling the break from the broadcast's recording, ${"%.1f".format(java.util.Locale.US, behindLive(next, s))}s behind live")
+            if (!inArchive) log("filling the break from the broadcast's recording" + (s?.let { ", ${"%.1f".format(java.util.Locale.US, behindLive(next, it))}s behind live" } ?: " (every session opened on an ad)"))
             inArchive = true
             val gap = gapSinceLast || (last is Item.Archive && abs(next.offsetSec - (last.offsetSec + last.durationSec)) > ARCHIVE_SLACK_SEC)
             append(Item.Archive(next.offsetSec, nextDiscontinuity(last, gap || last !is Item.Archive), nextPdt(last, nowMs), next.durationSec))
@@ -284,12 +297,26 @@ class ConsensusTimeline(
         return false
     }
 
-    /** The recording's next segment: from where the last item ends in the broadcast, if recorded yet. */
+    /**
+     * True if live segment [s] is from before where the recording played up to: by Twitch's elapsed
+     * seconds if known, otherwise anything more than 2 segments behind the newest live one.
+     */
+    private fun isBeforeRecordingEnd(s: Long, last: Item.Archive, out: Output): Boolean {
+        val elapsed = elapsedAt(s)
+        if (elapsed != null) return elapsed + LIVE_SEGMENT_SEC <= last.offsetSec + last.durationSec + ARCHIVE_SLACK_SEC
+        val newest = out.memory.lastEntry()?.key ?: return false
+        return s < newest - 2
+    }
+
+    /**
+     * The recording's next segment: from where the last item ends in the broadcast, if recorded yet.
+     * When nothing has been played yet, its newest segment (the recording runs close to live).
+     */
     private fun nextArchiveSegment(last: Item?, archive: List<ArchiveSegment>): ArchiveSegment? {
         val end = when (last) {
             is Item.Archive -> last.offsetSec + last.durationSec
             is Item.Live -> elapsedAt(last.seq)?.plus(last.durationSec)
-            null -> null
+            null -> return archive.lastOrNull()
         } ?: return null
         val after = (last as? Item.Archive)?.offsetSec
         return archive.firstOrNull { it.offsetSec >= end - ARCHIVE_SLACK_SEC && (after == null || it.offsetSec > after + ARCHIVE_SLACK_SEC) }

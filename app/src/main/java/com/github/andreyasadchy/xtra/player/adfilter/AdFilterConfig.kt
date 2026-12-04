@@ -54,8 +54,8 @@ data class AdFilterConfig(
     val archiveSegments: Int = 6,
     val cushionMs: Long = 8_000L,
     val gqlHashes: Map<String, String> = emptyMap(),
-    val consensusStandbyTypes: List<Pair<String, String>> = listOf("popout" to "web", "embed" to "web"),
-    val consensusSpareTypes: List<Pair<String, String>> = listOf("site" to "ps4", "mobile_web" to "web", "autoplay" to "android"),
+    val consensusStandbyTypes: List<Pair<String, String>> = listOf("embed" to "web", "site" to "ps4"),
+    val consensusSpareTypes: List<Pair<String, String>> = listOf("popout" to "web", "mobile_web" to "web", "autoplay" to "android"),
     val consensusFetchBudgetMs: Long = 1_500L,
     val consensusMaxWaitMs: Long = 8_000L,
 ) {
@@ -91,8 +91,8 @@ data class AdFilterConfig(
          *   "sessionHoldMs": 60000, "searchBudgetMs": 2000, "minLiveTail": 2,
          *   "archiveFill": true, "archiveSegments": 6, "cushionMs": 8000,
          *   "gqlHashes": { "PlaybackAccessToken": "<64 hex characters>" },
-         *   "consensusStandbyTypes": [["popout", "web"], ["embed", "web"]],
-         *   "consensusSpareTypes": [["site", "ps4"], ["mobile_web", "web"], ["autoplay", "android"]],
+         *   "consensusStandbyTypes": [["embed", "web"], ["site", "ps4"]],
+         *   "consensusSpareTypes": [["popout", "web"], ["mobile_web", "web"], ["autoplay", "android"]],
          *   "consensusFetchBudgetMs": 1500, "consensusMaxWaitMs": 8000
          * }
          * ```

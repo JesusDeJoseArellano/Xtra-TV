@@ -541,6 +541,70 @@ class ConsensusAdBlockerTest {
     }
 
     @Test
+    fun recordingCoversAPrerollEverySessionHas() {
+        // Seen live (December 2026): all three signed-out sessions of a channel opened on the same
+        // pre-roll. The recording, which runs a few seconds behind live, is played until live
+        // video comes, then live continues from where the recording stopped.
+        val prerollPolls = polls("preroll-stitched-ad-2026-11-08")
+        val adUris = prerollPolls.flatMap { poll -> poll.lines().zipWithNext().filter { (a, _) -> a.startsWith("#EXTINF:") && a.substringAfter(',') != "live" }.map { it.second } }.toSet()
+        fun elapsedOf(seq: Long) = 5000.0 + (seq - 1000) * 2
+        fun edge(poll: Int) = 1000L + poll
+        fun live(poll: Int): String {
+            val first = edge(poll) - 14
+            val sb = StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:$first\n#EXT-X-TWITCH-LIVE-SEQUENCE:$first\n#EXT-X-TWITCH-ELAPSED-SECS:${elapsedOf(first)}\n")
+            for (seq in first..edge(poll)) sb.append("#EXT-X-PROGRAM-DATE-TIME:${IsoTime.format(1_796_000_000_000L + (seq - 1000) * 2000)}\n#EXTINF:2.000,live\nhttps://live.example/$seq.ts\n")
+            return sb.toString()
+        }
+        var poll = 0
+        var now = 1_000_000L
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val blocker = ConsensusAdBlocker(
+            fetchText = { url ->
+                when (url) {
+                    "https://archive.example/master.m3u8" -> master("https://archive.example/1080p60.m3u8")
+                    "https://archive.example/1080p60.m3u8" -> {
+                        val recorded = elapsedOf(edge(poll)) + 2 - 4
+                        val sb = StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-ELAPSED-SECS:4900.000\n")
+                        var offset = 4900.0
+                        while (offset + 10 <= recorded) {
+                            sb.append("#EXTINF:10.000,\nhttps://archive.example/${offset.toLong()}.ts\n")
+                            offset += 10
+                        }
+                        sb.toString()
+                    }
+                    else -> null
+                }
+            },
+            loadStandbyMasterUrl = { _, _ -> null },
+            settings = ConsensusAdBlocker.Settings(standbyTypes = emptyList(), spareTypes = emptyList()),
+            log = { log.add(it) },
+            clock = { now },
+            loadArchiveMasterUrl = { "https://archive.example/master.m3u8" },
+        )
+        blocker.onMultivariantPlaylist(master(PRIMARY_URL), "https://usher.example/master.m3u8")
+        val checker = HlsChecker()
+        // 6 refreshes of pre-roll (every session has it), then live video.
+        for (i in 0 until 16) {
+            poll = i
+            val text = if (i < prerollPolls.size) prerollPolls[i] else live(i)
+            checker.check(blocker.onMediaPlaylist(text, PRIMARY_URL))
+            Thread.sleep(20)
+            now += 2000
+        }
+        val played = checker.played.keys.toList()
+        assertTrue(played.none { it in adUris })
+        val recorded = played.takeWhile { it.startsWith("https://archive.example/") }
+        assertTrue("the recording covered the pre-roll: $played\n${log.joinToString("\n")}", recorded.isNotEmpty())
+        val liveSeqs = played.drop(recorded.size).map { it.substringAfterLast('/').removeSuffix(".ts").toLong() }
+        assertTrue(liveSeqs.isNotEmpty())
+        assertEquals(liveSeqs.sorted(), liveSeqs)
+        // Live picks up where the recording stopped: nothing it showed is played again.
+        val recordingEnd = recorded.last().substringAfterLast('/').removeSuffix(".ts").toDouble() + 10
+        assertTrue("live from ${elapsedOf(liveSeqs.first())}, recording ended at $recordingEnd", elapsedOf(liveSeqs.first()) + 2 > recordingEnd)
+        assertEquals(edge(15), liveSeqs.last())
+    }
+
+    @Test
     fun proxyIsOnlyUsedWhileEverySessionHasAnAd() {
         val polls = polls("midroll-2adpod-2026-12-03")
         val recording = Recording(polls)

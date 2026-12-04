@@ -11,8 +11,10 @@ import kotlin.math.abs
  *
  * Twitch picks ads per viewer session (playback access token), and a session's ad replaces the live
  * video for that session only. So besides the session the player opened, this keeps a few
- * standby sessions of the same stream: by default signed out, with the popout and embed player
- * types (both measured getting far fewer ads than the normal player, December 2026). Their
+ * standby sessions of the same stream: by default signed out, with the embed player type and the
+ * PlayStation player. Measured live on 4 channels in December 2026, signed-out embed sessions
+ * had no ad where the normal and popout sessions had a 30 s pre-roll (popout's ads came at
+ * exactly the same moments as the normal player's, so it's only a spare). Their
  * playlists are refreshed with the player's, so they're always warm, and [ConsensusTimeline] builds
  * the player's playlist from whichever session has live video at each moment.
  *
@@ -24,8 +26,7 @@ import kotlin.math.abs
  * its own. They're replaced only when they stop working (after a back-off).
  *
  * The classic method's ways out are kept for when every session has an ad at once: spare sessions
- * (by default the PlayStation player, measured without pre-rolls, then mobile web and Android
- * autoplay), the ad break proxy if one is set (it comes first, since the user chose it), and
+ * (by default popout, mobile web and Android autoplay), the ad break proxy if one is set (it comes first, since the user chose it), and
  * then the broadcast's live recording, played behind live until a session is live again (see
  * [ConsensusTimeline]). Spares and the proxy are dropped again a while after the break. During a
  * pre-roll, one ad segment per session and refresh is requested and thrown away, as Twitch's
@@ -64,8 +65,8 @@ class ConsensusAdBlocker(
      * @param extraSignifiers more text that marks an ad break in a playlist
      */
     data class Settings(
-        val standbyTypes: List<Pair<String, String>> = listOf("popout" to "web", "embed" to "web"),
-        val spareTypes: List<Pair<String, String>> = listOf("site" to "ps4", "mobile_web" to "web", "autoplay" to "android"),
+        val standbyTypes: List<Pair<String, String>> = listOf("embed" to "web", "site" to "ps4"),
+        val spareTypes: List<Pair<String, String>> = listOf("popout" to "web", "mobile_web" to "web", "autoplay" to "android"),
         val fetchBudgetMs: Long = 1_500L,
         val maxWaitMs: Long = 8_000L,
         val extraSignifiers: List<String> = emptyList(),

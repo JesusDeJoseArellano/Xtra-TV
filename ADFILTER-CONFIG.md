@@ -25,8 +25,8 @@ The app downloads [`adfilter-config.json`](adfilter-config.json) from this repos
 
 | Key | Default | What it does |
 |---|---|---|
-| `consensusStandbyTypes` | `[["popout", "web"], ["embed", "web"]]` | `[player type, platform]` of the signed-out backup sessions kept from the start (at most 4). |
-| `consensusSpareTypes` | `[["site", "ps4"], ["mobile_web", "web"], ["autoplay", "android"]]` | Sessions added one at a time while every session has an ad for 4 seconds, after the ad break proxy if one is set (at most 4). Dropped 2 minutes after the break. `autoplay` is 360p only. |
+| `consensusStandbyTypes` | `[["embed", "web"], ["site", "ps4"]]` | `[player type, platform]` of the signed-out backup sessions kept from the start (at most 4). |
+| `consensusSpareTypes` | `[["popout", "web"], ["mobile_web", "web"], ["autoplay", "android"]]` | Sessions added one at a time while every session has an ad for 4 seconds, after the ad break proxy if one is set (at most 4). Dropped 2 minutes after the break. `autoplay` is 360p only. |
 | `consensusFetchBudgetMs` | `1500` | How long a playlist refresh waits for the backup sessions' playlists (200-5000). A slower one is used at the next refresh. |
 | `consensusMaxWaitMs` | `8000` | How long to wait for a backup session that's behind before leaving a moment out (1000-30000). |
 
