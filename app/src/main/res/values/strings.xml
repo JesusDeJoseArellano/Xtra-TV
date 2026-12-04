@@ -608,6 +608,8 @@
     <string name="blocking_ads" tools:ignore="MissingTranslation">Blocking ads</string>
     <string name="ad_filter_archive" tools:ignore="MissingTranslation">Fill ad breaks from the live archive</string>
     <string name="ad_filter_archive_summary" tools:ignore="MissingTranslation">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
+    <string name="ad_filter_cushion" tools:ignore="MissingTranslation">Smoother ad breaks</string>
+    <string name="ad_filter_cushion_summary" tools:ignore="MissingTranslation">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
     <string name="ad_filter_config_url" tools:ignore="MissingTranslation">Ad blocking settings file</string>
     <string name="ad_filter_log" tools:ignore="MissingTranslation">Ad blocking log</string>
     <string name="ad_filter_log_summary" tools:ignore="MissingTranslation">What happened during recent ad breaks. Also saved to Android/data/…/files/adfilter-log.txt</string>

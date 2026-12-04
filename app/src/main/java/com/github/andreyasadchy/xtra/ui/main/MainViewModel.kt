@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Context.CONNECTIVITY_SERVICE
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.http.HttpEngine
@@ -1151,7 +1152,13 @@ class MainViewModel(
                 if (response != null && response.isNotEmpty()) {
                     val packageInstaller = applicationContext.packageManager.packageInstaller
                     val sessionId = packageInstaller.createSession(
-                        PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                        PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                            // Android 12+: once Xtra TV has installed an update itself, later updates
+                            // install without asking (the first one still asks).
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                            }
+                        }
                     )
                     val session = packageInstaller.openSession(sessionId)
                     session.openWrite("package", 0, response.size.toLong()).use {

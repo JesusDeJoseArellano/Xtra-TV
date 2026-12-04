@@ -252,8 +252,8 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 if (!TwitchApiHelper.checkedUpdates &&
-                                    prefs.getBoolean(C.UPDATE_CHECK_ENABLED, false) &&
-                                    (prefs.getString(C.UPDATE_CHECK_FREQUENCY, "7")?.toIntOrNull() ?: 7) * 86400000 + tokenPrefs().getLong(C.UPDATE_LAST_CHECKED, 0) < System.currentTimeMillis()
+                                    prefs.getBoolean(C.UPDATE_CHECK_ENABLED, true) &&
+                                    (prefs.getString(C.UPDATE_CHECK_FREQUENCY, "1")?.toIntOrNull() ?: 1) * 86400000 + tokenPrefs().getLong(C.UPDATE_LAST_CHECKED, 0) < System.currentTimeMillis()
                                 ) {
                                     viewModel.checkUpdates(
                                         prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP),
@@ -504,9 +504,7 @@ class MainActivity : AppCompatActivity() {
                     if (video != null) {
                         if (!video.id.isNullOrBlank()) {
                             (playerFragment as? PlayerFragment)?.also {
-                                it.minimize()
-                                it.close()
-                                closePlayer()
+                                it.exitPlayer()
                             }
                             startVideo(video, offset, offset != null)
                         }
@@ -1119,9 +1117,7 @@ class MainActivity : AppCompatActivity() {
                     lifecycleScope.launch {
                         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             (playerFragment as? PlayerFragment)?.also {
-                                it.minimize()
-                                it.close()
-                                closePlayer()
+                                it.exitPlayer()
                             }
                             if (prefs.getBoolean(C.SLEEP_TIMER_LOCK, false)) {
                                 if ((getSystemService(POWER_SERVICE) as PowerManager).isInteractive) {
@@ -1135,9 +1131,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             withStarted {
                                 (playerFragment as? PlayerFragment)?.also {
-                                    it.minimize()
-                                    it.close()
-                                    closePlayer()
+                                    it.exitPlayer()
                                 }
                             }
                         }

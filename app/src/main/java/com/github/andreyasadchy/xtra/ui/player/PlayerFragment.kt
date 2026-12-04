@@ -764,10 +764,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         minimize()
                     }
                 }
-                if (requireContext().prefs().getBoolean(C.PLAYER_MINIMIZE, true)) {
-                    minimize.visibility = View.VISIBLE
-                    minimize.setOnClickListener { minimize() }
-                }
+                // No minimize button: there is no small player (see minimize()).
+                minimize.visibility = View.GONE
                 if (requireContext().prefs().getBoolean(C.PLAYER_VOLUME_BUTTON, true)) {
                     volume.visibility = View.VISIBLE
                     volume.setOnClickListener {
@@ -2198,15 +2196,27 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     /**
      * Xtra TV has no small player in the corner: leaving the player stops it and closes it.
+     * Safe to call more than once.
      */
     fun exitPlayer() {
-        if (_binding == null) return
-        minimize()
+        if (_binding == null || exiting) return
+        exiting = true
+        collapse()
         close()
         (activity as? MainActivity)?.closePlayer()
     }
 
-    fun minimize() {
+    /**
+     * Used to shrink the player into a small window in the corner. Xtra TV has no small player,
+     * so everything that minimized it (Back, the minimize button, opening the channel or category
+     * from the player, swiping it down) closes it instead.
+     */
+    fun minimize() = exitPlayer()
+
+    private var exiting = false
+
+    /** Hands the screen back to the app (Back handling, status bar, orientation) before the player closes. */
+    private fun collapse() {
         with(binding) {
             isMaximized = false
             if (playbackService?.type == BasePlaybackService.STREAM && chatFragment?.emoteMenuIsVisible() == true) {

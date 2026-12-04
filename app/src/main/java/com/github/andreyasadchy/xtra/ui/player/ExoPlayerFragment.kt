@@ -267,9 +267,7 @@ class ExoPlayerFragment : PlayerFragment() {
                         if (duration > 0L) {
                             (activity as? MainActivity)?.setSleepTimer(duration)
                         } else {
-                            minimize()
-                            close()
-                            (activity as? MainActivity)?.closePlayer()
+                            exitPlayer()
                         }
                     }
                     playbackService?.setStopServiceTimer(false)

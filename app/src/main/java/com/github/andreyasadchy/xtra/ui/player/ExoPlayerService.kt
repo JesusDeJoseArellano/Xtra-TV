@@ -236,7 +236,11 @@ class ExoPlayerService : BasePlaybackService() {
                     updatePlaybackState()
                     when (type) {
                         STREAM -> {
-                            val responseCode = (player?.playerError?.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
+                            val httpError = error.cause as? HttpDataSource.InvalidResponseCodeException
+                            val responseCode = httpError?.responseCode ?: 0
+                            // Only a playlist that's gone means the stream ended. A missing video segment can
+                            // be an expired one, or one of a backup stream or archive used during an ad break.
+                            val playlistFailed = httpError?.dataSpec?.uri?.path?.endsWith(".m3u8") == true
                             val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
                             val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
                             val isNetworkAvailable = networkCapabilities != null
@@ -244,8 +248,19 @@ class ExoPlayerService : BasePlaybackService() {
                                     && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                             if (isNetworkAvailable) {
                                 when {
-                                    responseCode == 404 -> {
+                                    responseCode == 404 && playlistFailed -> {
                                         serviceListener?.toast(R.string.stream_ended, Toast.LENGTH_LONG)
+                                    }
+                                    canRecoverQuickly() -> {
+                                        // Most stream errors (fell behind the live window, a segment that expired or
+                                        // failed, a playlist that stopped updating) are fixed by jumping back to live
+                                        // on the same stream: about a second, with the same quality and ad blocking
+                                        // state, instead of reloading everything. A second error soon after does that.
+                                        AdFilterLog.log("player error ${error.errorCodeName}" + (if (responseCode != 0) " (HTTP $responseCode)" else "") + ": jumping back to live")
+                                        player?.let {
+                                            it.seekToDefaultPosition()
+                                            it.prepare()
+                                        }
                                     }
                                     else -> {
                                         serviceListener?.toast(R.string.player_error, Toast.LENGTH_SHORT)
@@ -742,7 +757,14 @@ class ExoPlayerService : BasePlaybackService() {
                                 setLiveConfiguration(MediaItem.LiveConfiguration.Builder().apply {
                                     prefs().getString(C.PLAYER_LIVE_MIN_SPEED, "")?.toFloatOrNull()?.let { setMinPlaybackSpeed(it) }
                                     prefs().getString(C.PLAYER_LIVE_MAX_SPEED, "")?.toFloatOrNull()?.let { setMaxPlaybackSpeed(it) }
-                                    prefs().getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { setTargetOffsetMs(it) }
+                                    prefs().getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { offset ->
+                                        // "Smoother ad breaks": a few more seconds of stream in the buffer when an ad
+                                        // break starts, so finding an ad-free backup doesn't freeze the picture.
+                                        val cushion = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
+                                            AdFilterConfigStore.current.cushionMs
+                                        } else 0L
+                                        setTargetOffsetMs(offset + cushion)
+                                    }
                                 }.build())
                             }.build()
                         )
@@ -1356,6 +1378,16 @@ class ExoPlayerService : BasePlaybackService() {
         } else {
             (player?.currentManifest as? HlsManifest)?.multivariantPlaylist?.tags?.toTypedArray()
         }?.joinToString("\n")
+    }
+
+    private var lastQuickRecovery = 0L
+
+    /** At most one quick recovery (jump back to live) per [QUICK_RECOVERY_INTERVAL_MS]; after that, a full restart. */
+    private fun canRecoverQuickly(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastQuickRecovery != 0L && now - lastQuickRecovery < QUICK_RECOVERY_INTERVAL_MS) return false
+        lastQuickRecovery = now
+        return true
     }
 
     fun restartPlayer() {
@@ -2002,6 +2034,8 @@ class ExoPlayerService : BasePlaybackService() {
          * 30 gives one to three minutes, depending on the target duration, so most ad breaks fit.
          */
         private const val AD_BREAK_STUCK_COEFFICIENT = 30.0
+
+        private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 
         private const val REQUEST_CODE_RESUME = 0

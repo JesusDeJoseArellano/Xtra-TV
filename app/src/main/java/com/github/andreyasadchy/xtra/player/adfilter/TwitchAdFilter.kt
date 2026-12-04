@@ -96,7 +96,11 @@ class TwitchAdFilter(
         val frameRate: String?,
         val pixels: Int,
         val url: String,
-    )
+        val codecs: String? = null,
+    ) {
+        /** "avc", "hevc" or "av1", from CODECS; null if unknown. */
+        val videoCodec: String? get() = videoCodecFamily(codecs)
+    }
 
     /** What a media playlist holds: whether it has ads, how many ad segments, and how many live segments end it. */
     class PlaylistInfo(val ads: Boolean, val adSegments: Int, val liveTail: Int, private val minLiveTail: Int = AdFilterConfig.DEFAULT.minLiveTail) {
@@ -587,10 +591,35 @@ class TwitchAdFilter(
             return PlaylistInfo(marker || adSegments > 0, adSegments, liveTail, config.minLiveTail)
         }
 
-        /** Same name, else same resolution (and frame rate if possible), else the closest resolution. */
+        fun videoCodecFamily(codecs: String?): String? {
+            codecs ?: return null
+            for (codec in codecs.split(',')) {
+                val c = codec.trim().lowercase()
+                when {
+                    c.startsWith("avc1") || c.startsWith("avc3") -> return "avc"
+                    c.startsWith("hvc1") || c.startsWith("hev1") -> return "hevc"
+                    c.startsWith("av01") -> return "av1"
+                }
+            }
+            return null
+        }
+
+        /**
+         * Same name, else same resolution (and frame rate if possible), else the closest resolution;
+         * only among variants in the codec being played (the device is decoding it already), or if
+         * there are none, in H.264, which every device decodes. So a 1440p HEVC stream falls back to
+         * a 1080p H.264 backup rather than a codec the TV may not have, and an H.264 stream never
+         * switches to HEVC or AV1 mid-stream.
+         */
         fun pickVariant(variants: List<Variant>, target: Variant?): Variant? {
-            val list = variants.filter { !it.name.startsWith("audio", true) }.ifEmpty { variants }
-            if (target == null) return list.firstOrNull()
+            val video = variants.filter { !it.name.startsWith("audio", true) }.ifEmpty { variants }
+            if (target == null) return video.firstOrNull()
+            val family = target.videoCodec
+            val list = if (family == null) video else {
+                video.filter { it.videoCodec == null || it.videoCodec == family }
+                    .ifEmpty { video.filter { it.videoCodec == null || it.videoCodec == "avc" } }
+                    .ifEmpty { video }
+            }
             if (target.name.isNotEmpty()) {
                 list.find { it.name == target.name }?.let { return it }
             }
@@ -623,6 +652,7 @@ class TwitchAdFilter(
                         frameRate = attribute("FRAME-RATE", line),
                         pixels = pixels,
                         url = PlaylistStitcher.resolve(baseUrl, uri),
+                        codecs = attribute("CODECS", line),
                     ))
                 }
             }
