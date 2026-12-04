@@ -119,6 +119,8 @@ class ConsensusAdBlockerTest {
             }
         }
 
+        fun edge(): Long = edges[poll.coerceAtMost(edges.size - 1)] - lag
+
         fun uriOf(type: String, seq: Long) = "https://standby.example/$type/seg/$seq.ts"
         fun adUriOf(type: String, seq: Long) = "https://standby.example/$type/ad/$seq.ts"
 
@@ -252,6 +254,9 @@ class ConsensusAdBlockerTest {
         }
         return Run(checker, blocker, log, outputs)
     }
+
+    /** The first refresh whose playlist lists an ad segment. */
+    private fun firstAdPoll(polls: List<String>): Int = polls.indexOfFirst { poll -> poll.lines().any { it.startsWith("#EXTINF:") && it.substringAfter(',') != "live" } }
 
     private fun master(variantUrl: String) = "#EXTM3U\n" +
             "#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"1080p60\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n" +
@@ -457,6 +462,107 @@ class ConsensusAdBlockerTest {
         }
         assertTrue(sawStandby)
         assertTrue(checker.played.keys.none { it in recording.adUris })
+    }
+
+    @Test
+    fun recordingFillsABreakNoSessionCanCover() {
+        // No standby, so the recorded session's ad can't be covered: the broadcast's recording
+        // (10 s segments, 6 s behind live) is played until the live video is back.
+        val polls = polls("midroll-2adpod-2026-12-03")
+        val recording = Recording(polls)
+        val world = StandbyWorld(recording)
+        // Broadcast elapsed seconds of live segment 12605, from the recording's header.
+        val elapsed0 = 25_211.25
+        fun elapsedOf(seq: Long) = elapsed0 + (seq - 12_605) * 2.0
+        val archiveLoads = java.util.concurrent.atomic.AtomicInteger()
+        var now = 1_000_000L
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val blocker = ConsensusAdBlocker(
+            fetchText = { url ->
+                when {
+                    url == "https://archive.example/master.m3u8" -> master("https://archive.example/1080p60.m3u8")
+                    url == "https://archive.example/1080p60.m3u8" -> {
+                        val recorded = elapsedOf(world.edge()) - 6
+                        val sb = StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MEDIA-SEQUENCE:0\n")
+                        var offset = 0.0
+                        while (offset + 10 <= recorded) {
+                            sb.append("#EXTINF:10.000,\nhttps://archive.example/${offset.toLong()}.ts\n")
+                            offset += 10
+                        }
+                        sb.toString()
+                    }
+                    else -> null
+                }
+            },
+            loadStandbyMasterUrl = { _, _ -> null },
+            settings = ConsensusAdBlocker.Settings(standbyTypes = emptyList(), spareTypes = emptyList()),
+            log = { log.add(it) },
+            clock = { now },
+            loadArchiveMasterUrl = { archiveLoads.incrementAndGet(); "https://archive.example/master.m3u8" },
+        )
+        blocker.onMultivariantPlaylist(master(PRIMARY_URL), "https://usher.example/master.m3u8")
+        val checker = HlsChecker()
+        var archiveLoadsBeforeAd = 0
+        for ((index, poll) in polls.withIndex()) {
+            world.poll = index
+            if (index <= firstAdPoll(polls)) archiveLoadsBeforeAd = archiveLoads.get()
+            checker.check(blocker.onMediaPlaylist(poll, PRIMARY_URL))
+            Thread.sleep(20) // the recording loads in the background
+            now += 2000
+        }
+        assertEquals("the recording isn't looked up before a break", 0, archiveLoadsBeforeAd)
+        val played = checker.played.keys.toList()
+        assertTrue(played.none { it in recording.adUris })
+        val fromRecording = played.filter { it.startsWith("https://archive.example/") }
+        assertTrue("played from the recording: $fromRecording\n${log.joinToString("\n")}", fromRecording.isNotEmpty())
+        // The recording continues from where the live video stopped (the next 10 s boundary)...
+        val lastLiveBefore = played.takeWhile { !it.startsWith("https://archive.example/") }.last()
+        val firstRecorded = fromRecording.first().substringAfterLast('/').removeSuffix(".ts").toDouble()
+        val stoppedAt = elapsedOf(recording.seqOf.getValue(lastLiveBefore)) + 2
+        assertTrue("recording from $firstRecorded, live stopped at $stoppedAt", firstRecorded >= stoppedAt - 0.5 && firstRecorded < stoppedAt + 10)
+        // ...in order, and live comes back after it.
+        assertEquals(fromRecording.sortedBy { it.substringAfterLast('/').removeSuffix(".ts").toLong() }, fromRecording)
+        assertTrue(played.last().let { it in recording.seqOf })
+        for ((a, b) in checker.played.values.zipWithNext()) {
+            assertEquals("continuous program date times", a.pdtMs + (a.durationSec * 1000).toLong(), b.pdtMs)
+        }
+        assertTrue(log.any { it.contains("leaving the recording") })
+    }
+
+    @Test
+    fun proxyIsOnlyUsedWhileEverySessionHasAnAd() {
+        val polls = polls("midroll-2adpod-2026-12-03")
+        val recording = Recording(polls)
+        val world = StandbyWorld(recording)
+        val proxyLoads = java.util.concurrent.atomic.AtomicInteger()
+        var now = 1_000_000L
+        val blocker = ConsensusAdBlocker(
+            fetchText = { url ->
+                when {
+                    url.endsWith("/master.m3u8") -> master(url.substringBeforeLast('/') + "/1080p60.m3u8")
+                    url.startsWith("https://standby.example/proxy/") -> world.media("proxy")
+                    else -> null
+                }
+            },
+            loadStandbyMasterUrl = { _, _ -> null },
+            settings = ConsensusAdBlocker.Settings(standbyTypes = emptyList(), spareTypes = emptyList()),
+            clock = { now },
+            loadProxyMasterUrl = { proxyLoads.incrementAndGet(); "https://standby.example/proxy/master.m3u8" },
+        )
+        blocker.onMultivariantPlaylist(master(PRIMARY_URL), "https://usher.example/master.m3u8")
+        val checker = HlsChecker()
+        for ((index, poll) in polls.withIndex()) {
+            world.poll = index
+            // Until the recorded ad shows up in the playlist, the proxy is never asked.
+            if (index <= firstAdPoll(polls)) assertEquals("refresh $index", 0, proxyLoads.get())
+            checker.check(blocker.onMediaPlaylist(poll, PRIMARY_URL))
+            Thread.sleep(20)
+            now += 2000
+        }
+        assertEquals(1, proxyLoads.get())
+        val played = checker.played.keys
+        assertTrue(played.none { it in recording.adUris })
+        assertTrue(played.any { it.contains("/proxy/seg/") })
     }
 
     @Test

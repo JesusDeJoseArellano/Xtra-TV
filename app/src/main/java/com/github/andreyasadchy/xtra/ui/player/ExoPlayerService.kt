@@ -867,6 +867,7 @@ class ExoPlayerService : BasePlaybackService() {
     private fun createConsensusAdBlocker(channelLogin: String): ConsensusAdBlocker {
         val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
         val config = AdFilterConfigStore.current
+        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
         AdFilterLog.log("stream started: $channelLogin (consensus ad blocking)")
         return ConsensusAdBlocker(
             fetchText = { url ->
@@ -899,6 +900,11 @@ class ExoPlayerService : BasePlaybackService() {
                 extraSignifiers = config.adSignifiers,
             ),
             log = AdFilterLog::log,
+            loadArchiveMasterUrl = if (archiveFill) ({ runBlocking { loadArchiveMasterUrl(channelLogin) } }) else null,
+            // Only while every session has an ad; "$channel" in the address is the channel's login
+            loadProxyMasterUrl = prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }?.let { proxy ->
+                { proxy.replace("\$channel", channelLogin.lowercase()) }
+            },
         )
     }
 

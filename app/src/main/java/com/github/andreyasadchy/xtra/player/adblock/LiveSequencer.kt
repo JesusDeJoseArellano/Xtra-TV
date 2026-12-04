@@ -34,6 +34,15 @@ class LiveSequencer {
         val targetDuration: Int,
         val endList: Boolean,
         val takenAtMs: Long,
+        /**
+         * A live segment number and the broadcast's elapsed seconds at it (from Twitch's
+         * `ELAPSED-SECS`, when the playlist starts with a numbered live segment), to line the
+         * live stream up with the broadcast's recording.
+         */
+        val elapsedAnchor: Pair<Long, Double>? = null,
+        /** Ad segments listed, for the pre-roll ad requests. */
+        val adUris: List<String> = emptyList(),
+        val preroll: Boolean = false,
     ) {
         val newestLiveSeq: Long? get() = live.maxOfOrNull { it.seq }
         val oldestLiveSeq: Long? get() = live.minOfOrNull { it.seq }
@@ -71,6 +80,9 @@ class LiveSequencer {
             targetDuration = playlist.targetDuration,
             endList = playlist.endList,
             takenAtMs = nowMs,
+            elapsedAnchor = playlist.elapsedSecs?.let { elapsed -> seqs.firstOrNull()?.let { it to elapsed } },
+            adUris = segments.filter { it.isAd }.map { it.uri },
+            preroll = playlist.preroll,
         )
     }
 

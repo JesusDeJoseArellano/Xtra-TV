@@ -23,6 +23,10 @@ class TwitchPlaylist(
     /** The playlist carries Twitch's stitched-ad marker. */
     val adMarker: Boolean,
     val endList: Boolean,
+    /** `#EXT-X-TWITCH-ELAPSED-SECS`: seconds since the broadcast started, at the first segment. */
+    val elapsedSecs: Double? = null,
+    /** A stitched ad here is a pre-roll (`X-TV-TWITCH-AD-ROLL-TYPE="PREROLL"`). */
+    val preroll: Boolean = false,
 ) {
     class Segment(
         val uri: String,
@@ -59,6 +63,8 @@ class TwitchPlaylist(
             var targetDuration = 0
             var mediaSequence = 0L
             var endList = false
+            var elapsed: Double? = null
+            var preroll = false
             var marker = extraSignifiers.any { it.length >= 3 && text.contains(it) }
             val adWindows = ArrayList<Pair<Long, Long>>()
             class Raw(val uri: String, val duration: Double, val title: String, val pdt: Long?, val liveSeq: Long?, val map: String?, val key: String?)
@@ -77,6 +83,7 @@ class TwitchPlaylist(
                     line.startsWith("#EXT-X-TARGETDURATION:") -> targetDuration = line.substringAfter(':').trim().toIntOrNull() ?: targetDuration
                     line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> mediaSequence = line.substringAfter(':').trim().toLongOrNull() ?: mediaSequence
                     line.startsWith("#EXT-X-ENDLIST") -> endList = true
+                    line.startsWith("#EXT-X-TWITCH-ELAPSED-SECS:") -> elapsed = line.substringAfter(':').trim().toDoubleOrNull()
                     line.startsWith("#EXT-X-TWITCH-LIVE-SEQUENCE:") -> pendingLiveSeq = line.substringAfter(':').trim().toLongOrNull()
                     line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> pendingPdt = IsoTime.parse(line.substringAfter(':'))
                     line.startsWith("#EXT-X-MAP:") -> map = absoluteUri(line, baseUrl)
@@ -84,6 +91,7 @@ class TwitchPlaylist(
                     line.startsWith("#EXT-X-DATERANGE:") -> {
                         if (isStitchedAd(line)) {
                             marker = true
+                            if (attribute(line, "X-TV-TWITCH-AD-ROLL-TYPE").equals("PREROLL", ignoreCase = true)) preroll = true
                             val start = attribute(line, "START-DATE")?.let { IsoTime.parse(it) }
                             val duration = attribute(line, "DURATION")?.toDoubleOrNull()
                             if (start != null && duration != null && duration > 0) {
@@ -115,7 +123,7 @@ class TwitchPlaylist(
                 val inAdWindow = raw.pdt != null && adWindows.any { (start, end) -> raw.pdt >= start && raw.pdt < end - 50 }
                 Segment(raw.uri, raw.duration, raw.title, raw.pdt, raw.liveSeq, titledAd || isAdTitle(raw.title) || inAdWindow, raw.map, raw.key)
             }
-            return TwitchPlaylist(targetDuration, mediaSequence, segments, marker, endList)
+            return TwitchPlaylist(targetDuration, mediaSequence, segments, marker, endList, elapsed, preroll)
         }
 
         const val LIVE_TITLE = "live"
