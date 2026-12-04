@@ -9,7 +9,12 @@ permissions:
   contents: write
 
 jobs:
+  # Uses the app with a virtual TV remote on an Android TV emulator; no release if it fails
+  tv-tests:
+    uses: ./.github/workflows/tv-tests.yml
+
   build:
+    needs: tv-tests
     runs-on: ubuntu-latest
     steps:
     - name: Checkout sources
