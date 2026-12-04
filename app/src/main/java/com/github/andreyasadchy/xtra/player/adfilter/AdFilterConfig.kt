@@ -26,6 +26,13 @@ import kotlinx.serialization.json.longOrNull
  * @param cushionMs how much further behind live the player stays when "Smoother ad breaks" is on
  * @param gqlHashes new Twitch GraphQL query hashes by operation name, for when Twitch changes a
  * query the app uses (see [GqlHashes]); empty = the hashes built into the app
+ * @param consensusStandbyTypes consensus method: (player type, platform) of the signed-out
+ * standby sessions kept from the start
+ * @param consensusSpareTypes consensus method: sessions added one at a time while every session
+ * has an ad
+ * @param consensusFetchBudgetMs consensus method: how long a refresh waits for the standby playlists
+ * @param consensusMaxWaitMs consensus method: how long to wait for a session that's behind before
+ * leaving a segment out
  */
 data class AdFilterConfig(
     val adSignifiers: List<String> = listOf("stitched"),
@@ -47,6 +54,10 @@ data class AdFilterConfig(
     val archiveSegments: Int = 6,
     val cushionMs: Long = 8_000L,
     val gqlHashes: Map<String, String> = emptyMap(),
+    val consensusStandbyTypes: List<Pair<String, String>> = listOf("embed" to "web", "site" to "ps4"),
+    val consensusSpareTypes: List<Pair<String, String>> = listOf("popout" to "web", "mobile_web" to "web", "autoplay" to "android"),
+    val consensusFetchBudgetMs: Long = 1_500L,
+    val consensusMaxWaitMs: Long = 8_000L,
 ) {
     /** [adTitlePattern] compiled; the default pattern if it doesn't compile. */
     val adTitleRegex: Regex = try {
@@ -58,6 +69,9 @@ data class AdFilterConfig(
     companion object {
         private const val DEFAULT_TITLE_PATTERN = "^[A-Za-z][\\w.-]*\\|"
         private val HASH = Regex("^[0-9a-f]{64}$")
+
+        /** At most this many standby (and spare) sessions from the settings file. */
+        private const val MAX_SESSIONS = 4
 
         val DEFAULT = AdFilterConfig()
 
@@ -76,7 +90,10 @@ data class AdFilterConfig(
          *   "startTypes": [["web", "popout"]],
          *   "sessionHoldMs": 60000, "searchBudgetMs": 2000, "minLiveTail": 2,
          *   "archiveFill": true, "archiveSegments": 6, "cushionMs": 8000,
-         *   "gqlHashes": { "PlaybackAccessToken": "<64 hex characters>" }
+         *   "gqlHashes": { "PlaybackAccessToken": "<64 hex characters>" },
+         *   "consensusStandbyTypes": [["embed", "web"], ["site", "ps4"]],
+         *   "consensusSpareTypes": [["popout", "web"], ["mobile_web", "web"], ["autoplay", "android"]],
+         *   "consensusFetchBudgetMs": 1500, "consensusMaxWaitMs": 8000
          * }
          * ```
          */
@@ -106,6 +123,10 @@ data class AdFilterConfig(
                     (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.lowercase()
                         ?.takeIf { operation.isNotBlank() && HASH.matches(it) }?.let { operation to it }
                 }?.toMap() ?: d.gqlHashes,
+                consensusStandbyTypes = pairs(root["consensusStandbyTypes"])?.takeIf { it.isNotEmpty() }?.take(MAX_SESSIONS) ?: d.consensusStandbyTypes,
+                consensusSpareTypes = pairs(root["consensusSpareTypes"])?.take(MAX_SESSIONS) ?: d.consensusSpareTypes,
+                consensusFetchBudgetMs = long(root["consensusFetchBudgetMs"])?.takeIf { it in 200L..5_000L } ?: d.consensusFetchBudgetMs,
+                consensusMaxWaitMs = long(root["consensusMaxWaitMs"])?.takeIf { it in 1_000L..30_000L } ?: d.consensusMaxWaitMs,
             )
         }
 

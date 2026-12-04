@@ -19,6 +19,17 @@ The app downloads [`adfilter-config.json`](adfilter-config.json) from this repos
 | `archiveSegments` | `6` | Archive segments offered per refresh (1-30). |
 | `cushionMs` | `8000` | Extra delay behind live with "Smoother ad breaks" on (2000-30000). |
 
+### Combined method (the default)
+
+`adSignifiers` above also applies; the other keys above are for the classic method. When every session has an ad, the combined method also uses the ad break proxy and the live archive settings from Settings › Playback.
+
+| Key | Default | What it does |
+|---|---|---|
+| `consensusStandbyTypes` | `[["embed", "web"], ["site", "ps4"]]` | `[player type, platform]` of the signed-out backup sessions kept from the start (at most 4). |
+| `consensusSpareTypes` | `[["popout", "web"], ["mobile_web", "web"], ["autoplay", "android"]]` | Sessions added one at a time while every session has an ad for 4 seconds, after the ad break proxy if one is set (at most 4). Dropped 2 minutes after the break. `autoplay` is 360p only. |
+| `consensusFetchBudgetMs` | `1500` | How long a playlist refresh waits for the backup sessions' playlists (200-5000). A slower one is used at the next refresh. |
+| `consensusMaxWaitMs` | `8000` | How long to wait for a backup session that's behind before leaving a moment out (1000-30000). |
+
 ## Twitch query hashes (`gqlHashes`)
 
 The app asks Twitch for data with "persisted queries", identified by a hash built into the app. When Twitch changes one of these queries, its old hash stops working: for `PlaybackAccessToken`, no stream or video loads at all. To fix it without a new release, add the operation name and its new hash:

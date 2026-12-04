@@ -606,10 +606,13 @@
     <string name="ad_filter">Block ads</string>
     <string name="ad_filter_summary">During ad breaks, switch to an ad-free copy of the stream, or cut the ads out. Not used with a proxy.</string>
     <string name="blocking_ads">Blocking ads</string>
+    <string name="ad_filter_method">Ad blocking method</string>
+    <string name="ad_filter_method_consensus">Combined (new): keeps signed-out backup sessions and plays each moment from one without an ad; if all have an ad, uses the archive or proxy below</string>
+    <string name="ad_filter_method_classic">Classic: switches to an ad-free copy during ad breaks</string>
     <string name="ad_filter_archive">Fill ad breaks from the live archive</string>
     <string name="ad_filter_archive_summary">When no ad-free stream is found, play the broadcast\'s recording (VOD) during the ad, then jump back to live. Only for channels that save their broadcasts.</string>
     <string name="ad_filter_cushion">Smoother ad breaks</string>
-    <string name="ad_filter_cushion_summary">Play about 8 seconds further behind live, so the picture keeps going while an ad-free stream is found</string>
+    <string name="ad_filter_cushion_summary">Play a little further behind live (with the combined method and the live archive on: as far as the broadcast\'s recording runs behind, up to 30 s), so ad breaks are filled without the picture waiting</string>
     <string name="ad_filter_proxy">Ad break proxy</string>
     <string name="ad_filter_proxy_summary">Only used during an ad break when no ad-free stream is found. Address of a proxy server that returns the stream\'s playlist, with $channel for the channel, e.g. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. The proxy sees which channel you watch. Empty: off.</string>
     <string name="ad_filter_config_url">Ad blocking settings file</string>
@@ -626,5 +629,11 @@
     <string name="ad_filter_log_summary">Recent ad breaks, player errors and crashes. Also saved to Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Nothing logged yet.</string>
     <string name="ad_filter_log_clear">Clear</string>
+    <string name="ad_filter_log_save">Save to Downloads</string>
+    <string name="ad_filter_log_saved">Saved to the Downloads folder as %1$s</string>
+    <string name="ad_filter_log_permission">Allow storage access, then press Save to Downloads again</string>
+    <string name="ad_filter_log_save_failed">Couldn\'t save the log: %1$s</string>
+    <string name="ad_filter_log_share">Share</string>
+    <string name="ad_filter_log_share_failed">No app on this TV can receive the log. Try Save to Downloads.</string>
     <string name="ad_filter_log_close">Close</string>
 </resources>

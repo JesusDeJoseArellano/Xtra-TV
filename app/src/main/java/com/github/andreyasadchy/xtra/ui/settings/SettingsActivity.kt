@@ -1238,12 +1238,42 @@ class SettingsActivity : AppCompatActivity() {
                 requireActivity().getAlertDialogBuilder()
                     .setTitle(R.string.ad_filter_log)
                     .setMessage(text)
-                    .setPositiveButton(R.string.ad_filter_log_close, null)
+                    // Back closes it.
+                    .setPositiveButton(R.string.ad_filter_log_share) { _, _ -> shareLog() }
                     .setNeutralButton(R.string.ad_filter_log_clear) { _, _ ->
                         com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.clear()
                     }
+                    .setNegativeButton(R.string.ad_filter_log_save) { _, _ -> saveLog() }
                     .show()
                 true
+            }
+        }
+
+        /** Shares the log as a file with another app, e.g. LocalSend. */
+        private fun shareLog() {
+            val context = requireContext()
+            val intent = com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.shareIntent(context)
+            try {
+                if (intent == null) throw IllegalStateException()
+                startActivity(intent)
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(context, R.string.ad_filter_log_share_failed, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
+        /** Saves the log to Downloads (see [com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport]). */
+        private fun saveLog() {
+            val context = requireContext()
+            when (val result = com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.save(context)) {
+                is com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.Saved ->
+                    android.widget.Toast.makeText(context, getString(R.string.ad_filter_log_saved, result.name), android.widget.Toast.LENGTH_LONG).show()
+                com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.NeedsPermission -> {
+                    android.widget.Toast.makeText(context, R.string.ad_filter_log_permission, android.widget.Toast.LENGTH_LONG).show()
+                    @Suppress("DEPRECATION")
+                    requestPermissions(arrayOf(com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.PERMISSION), 0)
+                }
+                is com.github.andreyasadchy.xtra.player.adfilter.AdFilterLogExport.Result.Failed ->
+                    android.widget.Toast.makeText(context, getString(R.string.ad_filter_log_save_failed, result.reason), android.widget.Toast.LENGTH_LONG).show()
             }
         }
 

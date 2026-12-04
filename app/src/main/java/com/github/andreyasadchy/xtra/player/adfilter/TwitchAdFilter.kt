@@ -84,7 +84,7 @@ class TwitchAdFilter(
     private val log: (String) -> Unit = {},
     private val loadProxyMasterUrl: () -> String? = { null },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-) {
+) : PlaylistFilter {
 
     /** For tests: the defaults with another search budget. */
     constructor(
@@ -180,11 +180,11 @@ class TwitchAdFilter(
     @Volatile
     private var broadcastStartMs: Long? = null
 
-    fun onMultivariantPlaylist(text: String, url: String) {
+    override fun onMultivariantPlaylist(text: String, url: String) {
         primary = parseVariants(text, url)
     }
 
-    fun onMediaPlaylist(text: String, url: String): String {
+    override fun onMediaPlaylist(text: String, url: String): String {
         val target = primary.find { it.url == url }
         val key = target?.name?.takeIf { it.isNotEmpty() } ?: url.substringBefore('?')
         val info = analyze(text, config)

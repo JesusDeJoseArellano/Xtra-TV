@@ -67,6 +67,9 @@ import com.github.andreyasadchy.xtra.graphql.type.VideoSort
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
+import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
+import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
+import com.github.andreyasadchy.xtra.player.adblock.TwitchPlaylist
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
 import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
@@ -742,6 +745,9 @@ class ExoPlayerService : BasePlaybackService() {
                 player?.let { player ->
                     val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
                     val adFilter = if (isAdFilterEnabled()) createAdFilter(channelLogin) else null
+                    val cushionMs = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
+                        smootherBreaksCushionMs(channelLogin, adFilter, url)
+                    } else 0L
                     player.setMediaSource(
                         HlsMediaSource.Factory(
                             DefaultDataSource.Factory(
@@ -781,10 +787,7 @@ class ExoPlayerService : BasePlaybackService() {
                                     prefs().getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { offset ->
                                         // "Smoother ad breaks": a few more seconds of stream in the buffer when an ad
                                         // break starts, so finding an ad-free backup doesn't freeze the picture.
-                                        val cushion = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
-                                            AdFilterConfigStore.current.cushionMs
-                                        } else 0L
-                                        setTargetOffsetMs(offset + cushion)
+                                        setTargetOffsetMs(offset + cushionMs)
                                     }
                                 }.build())
                             }.build()
@@ -799,7 +802,44 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    /** Blocks Twitch ads by swapping in ad-free copies of the stream (see [TwitchAdFilter]). */
+    /**
+     * How much further behind live to play with "Smoother ad breaks" on. With the combined method
+     * and the live archive on, it's how far Twitch's recording of the broadcast runs behind live
+     * (measured now, plus 2 s), so the recording is ready when an ad starts and the break is filled
+     * without waiting. At least the settings file's cushion, at most [MAX_CUSHION_MS].
+     */
+    private suspend fun smootherBreaksCushionMs(channelLogin: String, adFilter: PlaylistFilter, masterUrl: String): Long {
+        val minimum = AdFilterConfigStore.current.cushionMs
+        if (adFilter !is ConsensusAdBlocker || !prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)) return minimum
+        val delay = measureRecordingDelayMs(channelLogin, masterUrl)
+        val cushion = delay?.let { (it + 2_000L).coerceIn(minimum, MAX_CUSHION_MS) } ?: minimum
+        AdFilterLog.log(if (delay != null) "recording runs ${delay / 1000}s behind live: playing ${cushion / 1000}s further behind live" else "recording delay unknown (no recording?): playing ${cushion / 1000}s further behind live")
+        return cushion
+    }
+
+    /** How far the broadcast's recording (archive video) runs behind the live stream, or null if unknown. */
+    private suspend fun measureRecordingDelayMs(channelLogin: String, masterUrl: String): Long? = withContext(Dispatchers.IO) {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
+        fun fetch(url: String): String? = try {
+            client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
+        } catch (e: Exception) {
+            null
+        }
+        withTimeoutOrNull(6_000L) {
+            val liveVariant = fetch(masterUrl)?.let { ConsensusAdBlocker.parseVariants(it, masterUrl) }
+                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
+            val live = fetch(liveVariant.url)?.let { TwitchPlaylist.parse(it, liveVariant.url) } ?: return@withTimeoutOrNull null
+            val liveEnd = (live.elapsedSecs ?: return@withTimeoutOrNull null) + live.segments.sumOf { it.durationSec }
+            val archiveUrl = loadArchiveMasterUrl(channelLogin) ?: return@withTimeoutOrNull null
+            val archiveVariant = fetch(archiveUrl)?.let { ConsensusAdBlocker.parseVariants(it, archiveUrl) }
+                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
+            val recorded = fetch(archiveVariant.url)?.let { ConsensusAdBlocker.parseArchive(it, archiveVariant.url) }?.lastOrNull()
+                ?: return@withTimeoutOrNull null
+            (((liveEnd - (recorded.offsetSec + recorded.durationSec)) * 1000).toLong()).coerceAtLeast(0L)
+        }
+    }
+
+    /** Blocks Twitch ads (see [createAdFilter]). */
     private fun isAdFilterEnabled(): Boolean {
         return prefs().getBoolean(C.PLAYER_AD_FILTER, true)
     }
@@ -853,7 +893,70 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    private fun createAdFilter(channelLogin: String): TwitchAdFilter {
+    /**
+     * The ad blocker for a live stream: by default the consensus method ([ConsensusAdBlocker]),
+     * or the classic one ([TwitchAdFilter]) if chosen in the settings.
+     */
+    private fun createAdFilter(channelLogin: String): PlaylistFilter {
+        val method = prefs().getString(C.PLAYER_AD_FILTER_METHOD, C.AD_FILTER_METHOD_CONSENSUS)
+        return if (method == C.AD_FILTER_METHOD_CLASSIC) createClassicAdFilter(channelLogin) else createConsensusAdBlocker(channelLogin)
+    }
+
+    private fun createConsensusAdBlocker(channelLogin: String): ConsensusAdBlocker {
+        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
+        val config = AdFilterConfigStore.current
+        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
+        AdFilterLog.log("stream started: $channelLogin (consensus ad blocking)")
+        return ConsensusAdBlocker(
+            fetchText = { url ->
+                try {
+                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (response.isSuccessful) response.body.string() else null
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            },
+            loadStandbyMasterUrl = { playerType, platform ->
+                runBlocking {
+                    loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType)
+                        ?: loadStreamPlaylistUrlFor(channelLogin, platform, playerType)
+                }
+            },
+            onAdBreak = { ads ->
+                if (ads) {
+                    lifecycleScope.launch {
+                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
+                    }
+                }
+            },
+            settings = ConsensusAdBlocker.Settings(
+                standbyTypes = config.consensusStandbyTypes,
+                spareTypes = config.consensusSpareTypes,
+                fetchBudgetMs = config.consensusFetchBudgetMs,
+                maxWaitMs = config.consensusMaxWaitMs,
+                extraSignifiers = config.adSignifiers,
+            ),
+            log = AdFilterLog::log,
+            loadArchiveMasterUrl = if (archiveFill) ({ runBlocking { loadArchiveMasterUrl(channelLogin) } }) else null,
+            // Only while every session has an ad; "$channel" in the address is the channel's login
+            loadProxyMasterUrl = prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }?.let { proxy ->
+                { proxy.replace("\$channel", channelLogin.lowercase()) }
+            },
+        )
+    }
+
+    /**
+     * The stream's playlist URL for a player type, from an access token requested signed out (only
+     * the web client ID): Twitch gave signed-out popout sessions far fewer ads than signed-in ones
+     * when measured (December 2026). Null on failure, e.g. for subscriber-only streams.
+     */
+    private suspend fun loadSignedOutStreamPlaylistUrl(channelLogin: String, platform: String, playerType: String): String? {
+        val headers = mapOf(C.HEADER_CLIENT_ID to (prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID))
+        return loadStreamPlaylistUrlWith(headers, channelLogin, platform, playerType)
+    }
+
+    private fun createClassicAdFilter(channelLogin: String): TwitchAdFilter {
         val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
         val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
         AdFilterLog.log("stream started: $channelLogin")
@@ -2173,6 +2276,9 @@ class ExoPlayerService : BasePlaybackService() {
          * makes Twitch's target duration 2 s, so 90 is 3 minutes, enough for most ad breaks.
          */
         private const val AD_BREAK_STUCK_COEFFICIENT = 90.0
+
+        /** "Smoother ad breaks" plays at most this much further behind live. */
+        private const val MAX_CUSHION_MS = 30_000L
 
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
 

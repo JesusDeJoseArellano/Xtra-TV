@@ -159,7 +159,7 @@ class TvRemoteTest {
                 }
             }
             device.findObject(log).click()
-            waitFor("the log") { device.hasObject(By.text(app.getString(R.string.ad_filter_log_close))) }
+            waitFor("the log") { device.hasObject(By.text(app.getString(R.string.ad_filter_log_share))) }
         }
     }
 

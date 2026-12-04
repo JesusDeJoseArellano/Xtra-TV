@@ -343,4 +343,12 @@
         <item>followed</item>
         <item>disabled</item>
     </string-array>
+    <string-array name="adFilterMethodEntries">
+        <item>@string/ad_filter_method_consensus</item>
+        <item>@string/ad_filter_method_classic</item>
+    </string-array>
+    <string-array name="adFilterMethodValues" translatable="false">
+        <item>consensus</item>
+        <item>classic</item>
+    </string-array>
 </resources>
