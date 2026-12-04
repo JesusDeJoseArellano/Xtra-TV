@@ -22,7 +22,11 @@ import com.google.android.material.tabs.TabLayout
  * - OK on a tab opens it and moves focus into its list.
  * - Up from the top row of the list moves focus to the tab bar (or the sort bar under it).
  * - Back from anywhere in a list jumps straight to the tab bar; Back again goes back as usual.
- * - Down from the tab bar moves focus into the page that is showing.
+ * - Down from the tab bar moves focus into the page that is showing. If that page has nothing to
+ *   focus yet (still loading or refreshing), focus stays on the tab.
+ * - Only the page that is showing can take focus. The pager keeps the other tabs' pages loaded
+ *   next to it, and Android's own focus search could otherwise land on one of their cards and
+ *   switch tabs (Down on Live jumping to Channels).
  *
  * Key handling is done by [handleTvTabKey], called from MainActivity.dispatchKeyEvent.
  * Call this right after TabLayoutMediator(...).attach().
@@ -41,6 +45,7 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
     for (i in 0 until strip.childCount) {
         configureTvTabView(strip.getChildAt(i))
     }
+    blockFocusOnHiddenPages(viewPager)
     // Tabs are rebuilt when the pager's adapter changes
     strip.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
         override fun onChildViewAdded(parent: View?, child: View?) {
@@ -49,6 +54,34 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
 
         override fun onChildViewRemoved(parent: View?, child: View?) {}
     })
+}
+
+/** Lets only the page that is showing take focus, now and whenever the page or the loaded pages change. */
+private fun blockFocusOnHiddenPages(viewPager: ViewPager2) {
+    val pages = viewPager.getChildAt(0) as? RecyclerView ?: return
+    fun update() {
+        for (i in 0 until pages.childCount) {
+            val page = pages.getChildAt(i) as? ViewGroup ?: continue
+            page.descendantFocusability = if (pages.getChildAdapterPosition(page) == viewPager.currentItem) {
+                ViewGroup.FOCUS_AFTER_DESCENDANTS
+            } else {
+                ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
+        }
+    }
+    viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageSelected(position: Int) {
+            update()
+        }
+    })
+    pages.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) {
+            pages.post { update() }
+        }
+
+        override fun onChildViewDetachedFromWindow(view: View) {}
+    })
+    update()
 }
 
 private const val TV_TAB_HEIGHT_DP = 64
@@ -182,11 +215,15 @@ private fun moveDownToPage(focused: View): Boolean {
     }
     area ?: return false
     val viewPager = area.getTag(R.id.tv_tab_pager) as ViewPager2
+    if (focused.isInside(viewPager)) return false
     // Something else in the header below this view (e.g. the sort bar): go there first
-    FocusFinder.getInstance().findNextFocus(area, focused, View.FOCUS_DOWN)?.let {
+    FocusFinder.getInstance().findNextFocus(area, focused, View.FOCUS_DOWN)?.takeUnless { it.isInside(viewPager) }?.let {
         return it.requestFocus()
     }
-    return focusPage(viewPager)
+    // Nothing to focus in the page yet (loading or refreshing): stay here rather than letting
+    // Android's focus search pick something else, such as a card of another tab's page.
+    focusPage(viewPager)
+    return true
 }
 
 private fun findInAreaFromView(area: ViewGroup, focused: View, direction: Int): View? {

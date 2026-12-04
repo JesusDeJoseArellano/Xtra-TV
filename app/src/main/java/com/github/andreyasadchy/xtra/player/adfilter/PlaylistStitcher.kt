@@ -31,6 +31,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
         val pdtLine: String?,
         val extinf: String,
         val map: String?,
+        val key: String?,
         val discontinuity: Boolean,
     )
 
@@ -60,6 +61,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
         appended = 0
         var mediaSequence = 0L
         var currentMap: String? = null
+        var currentKey: String? = null
         var pdtLine: String? = null
         var extinf: String? = null
         var gap = pendingGap
@@ -81,6 +83,8 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
                     mediaSequence = line.substringAfter(':').trim().toLongOrNull() ?: 0L
                 }
                 line.startsWith("#EXT-X-MAP:") -> currentMap = absoluteMap(line, baseUrl)
+                // Encryption (e.g. 1440p HEVC streams): applies to every following segment of this playlist.
+                line.startsWith("#EXT-X-KEY:") -> currentKey = absoluteMap(line, baseUrl).takeUnless { it.contains("METHOD=NONE") }
                 line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> pdtLine = line
                 line.startsWith("#EXTINF:") -> extinf = line
                 line.startsWith("#EXT-X-TWITCH-PREFETCH:") -> {
@@ -111,7 +115,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
                         continue
                     }
                     if (isBeforeLast(pdtMs)) continue
-                    append(segmentSeq, uri, duration, pdtMs, segmentPdtLine, inf, currentMap, source, gap)
+                    append(segmentSeq, uri, duration, pdtMs, segmentPdtLine, inf, currentMap, currentKey, source, gap)
                     gap = false
                 }
             }
@@ -135,6 +139,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
                     pdtLine = pdtMs?.let { "#EXT-X-PROGRAM-DATE-TIME:" + Instant.fromEpochMilliseconds(it).toString() },
                     extinf = "#EXTINF:" + String.format(java.util.Locale.US, "%.3f", lastDuration) + ",live",
                     map = window.lastOrNull()?.map,
+                    key = currentKey,
                     source = source,
                     gap = gap,
                 )
@@ -157,11 +162,11 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
         return pdtMs != null && pdtMs < lastPdt + ((last.duration - 0.5) * 1000).toLong()
     }
 
-    private fun append(seq: Long, uri: String, duration: Double, pdtMs: Long?, pdtLine: String?, extinf: String, map: String?, source: String, gap: Boolean) {
+    private fun append(seq: Long, uri: String, duration: Double, pdtMs: Long?, pdtLine: String?, extinf: String, map: String?, key: String?, source: String, gap: Boolean) {
         // Start out matching Twitch's numbering, then count on from there.
         val number = nextSeq ?: seq
         val changedSource = lastSource != null && lastSource != source
-        window.addLast(Segment(number, uri, duration, pdtMs, pdtLine, extinf, map, window.isNotEmpty() && (changedSource || gap)))
+        window.addLast(Segment(number, uri, duration, pdtMs, pdtLine, extinf, map, key, window.isNotEmpty() && (changedSource || gap)))
         appended++
         nextSeq = number + 1
         lastSource = source
@@ -176,13 +181,22 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
         out.append("#EXT-X-MEDIA-SEQUENCE:").append(window.firstOrNull()?.seq ?: nextSeq ?: 0L).append('\n')
         out.append("#EXT-X-DISCONTINUITY-SEQUENCE:").append(discontinuitySeq).append('\n')
         var map: String? = null
-        for (segment in window) {
+        var key: String? = null
+        for ((index, segment) in window.withIndex()) {
             // DISCONTINUITY-SEQUENCE only counts tags that have left the window, so a tag on the
             // first segment is still written.
             if (segment.discontinuity) out.append("#EXT-X-DISCONTINUITY\n")
             if (segment.map != null && (segment.map != map || segment.discontinuity)) {
                 out.append(segment.map).append('\n')
                 map = segment.map
+            }
+            if (segment.key != key || (segment.discontinuity && segment.key != null)) {
+                if (segment.key != null) {
+                    out.append(segment.key).append('\n')
+                } else if (index > 0) {
+                    out.append("#EXT-X-KEY:METHOD=NONE\n")
+                }
+                key = segment.key
             }
             segment.pdtLine?.let { out.append(it).append('\n') }
             out.append(segment.extinf).append('\n')
@@ -196,7 +210,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
             return Instant.parseOrNull(value.trim())?.toEpochMilliseconds()
         }
 
-        /** Segment and map URIs are made absolute, since different sources have different base URLs. */
+        /** Segment, map and key URIs are made absolute, since different sources have different base URLs. */
         fun resolve(baseUrl: String, uri: String): String {
             if (uri.startsWith("http://") || uri.startsWith("https://")) return uri
             return try {

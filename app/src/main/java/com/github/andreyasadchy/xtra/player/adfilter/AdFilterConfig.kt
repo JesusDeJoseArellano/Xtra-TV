@@ -23,6 +23,7 @@ import kotlinx.serialization.json.longOrNull
  * @param minLiveTail live segments needed after the ads for a playlist to be played
  * @param archiveFill whether ad breaks without a backup are filled from the live archive (VOD)
  * @param archiveSegments how many of the archive's newest segments are offered per refresh
+ * @param cushionMs how much further behind live the player stays when "Smoother ad breaks" is on
  */
 data class AdFilterConfig(
     val adSignifiers: List<String> = listOf("stitched"),
@@ -42,6 +43,7 @@ data class AdFilterConfig(
     val minLiveTail: Int = 2,
     val archiveFill: Boolean = true,
     val archiveSegments: Int = 6,
+    val cushionMs: Long = 8_000L,
 ) {
     /** [adTitlePattern] compiled; the default pattern if it doesn't compile. */
     val adTitleRegex: Regex = try {
@@ -69,7 +71,7 @@ data class AdFilterConfig(
          *   "wholeBreakTypes": ["autoplay"],
          *   "startTypes": [["web", "popout"]],
          *   "sessionHoldMs": 60000, "searchBudgetMs": 2000, "minLiveTail": 2,
-         *   "archiveFill": true, "archiveSegments": 6
+         *   "archiveFill": true, "archiveSegments": 6, "cushionMs": 8000
          * }
          * ```
          */
@@ -94,6 +96,7 @@ data class AdFilterConfig(
                 minLiveTail = long(root["minLiveTail"])?.takeIf { it in 1L..10L }?.toInt() ?: d.minLiveTail,
                 archiveFill = (root["archiveFill"] as? JsonPrimitive)?.booleanOrNull ?: d.archiveFill,
                 archiveSegments = long(root["archiveSegments"])?.takeIf { it in 1L..30L }?.toInt() ?: d.archiveSegments,
+                cushionMs = long(root["cushionMs"])?.takeIf { it in 2_000L..30_000L } ?: d.cushionMs,
             )
         }
 

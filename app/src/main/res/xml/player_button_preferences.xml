@@ -6,6 +6,7 @@
         android:key="player_minimize"
         android:title="@string/minimize"
         android:icon="@drawable/baseline_expand_more_black_24"
+        app:isPreferenceVisible="false"
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat

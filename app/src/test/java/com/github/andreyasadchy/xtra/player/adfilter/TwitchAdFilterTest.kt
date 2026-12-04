@@ -434,6 +434,49 @@ class TwitchAdFilterTest {
     }
 
     @Test
+    fun encryptionKeysSurviveStitching() {
+        // An encrypted stream (e.g. 1440p HEVC) carries EXT-X-KEY; every segment must keep its key.
+        val stitcher = PlaylistStitcher()
+        val encrypted = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key1\",KEYFORMAT=\"identity\"\n" +
+            (0..2).joinToString("") { pdt(it) + "\n#EXTINF:2.000,live\nhttps://seg/e$it.mp4\n" }
+        stitcher.update(encrypted, "https://host/p/live.m3u8", "primary", false)
+        // A clear backup, then the encrypted stream again.
+        stitcher.update(media(50, (3..4).map { Triple(it, "https://seg/b$it.ts", "live") }), "https://x/b.m3u8", "backup", false)
+        val back = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key2\",KEYFORMAT=\"identity\"\n" + pdt(5) + "\n#EXTINF:2.000,live\nhttps://seg/e5.mp4\n"
+        val out = stitcher.update(back, "https://host/p/live.m3u8", "primary", false)
+        val lines = out.lines()
+        fun keyBefore(uri: String) = lines.take(lines.indexOf(uri)).last { it.startsWith("#EXT-X-KEY") }
+        assertEquals("#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"https://host/p/key1\",KEYFORMAT=\"identity\"", keyBefore("https://seg/e0.mp4"))
+        assertEquals(keyBefore("https://seg/e0.mp4"), keyBefore("https://seg/e2.mp4"))
+        assertEquals("#EXT-X-KEY:METHOD=NONE", keyBefore("https://seg/b3.ts"))
+        assertEquals("#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"https://host/p/key2\",KEYFORMAT=\"identity\"", keyBefore("https://seg/e5.mp4"))
+    }
+
+    @Test
+    fun backupsKeepACodecTheDeviceIsAlreadyDecoding() {
+        fun v(name: String, res: String, codecs: String) = TwitchAdFilter.Variant(name, 1, res, "60.000", res.split('x').let { it[0].toInt() * it[1].toInt() }, "https://v/$name", codecs)
+        val hevc1440 = v("1440p60", "2560x1440", "hvc1.1.2.L150,mp4a.40.2")
+        val avc1080 = v("1080p60", "1920x1080", "avc1.64002A,mp4a.40.2")
+        val hevc1080 = v("1080p60hevc", "1920x1080", "hvc1.1.2.L123,mp4a.40.2")
+        val av1720 = v("720p60av1", "1280x720", "av01.0.08M.08,mp4a.40.2")
+        // Watching H.264 1080p: never switch to HEVC or AV1, even at the same resolution.
+        assertEquals(avc1080, TwitchAdFilter.pickVariant(listOf(hevc1080, av1720, avc1080), avc1080.let { v("1080p60", "1920x1080", "avc1.64002A") }))
+        // Watching 1440p HEVC: a backup without 1440p gives HEVC 1080p if it has it...
+        assertEquals(hevc1080, TwitchAdFilter.pickVariant(listOf(avc1080, hevc1080), hevc1440))
+        // ...else H.264, which every device decodes, rather than AV1.
+        assertEquals(avc1080, TwitchAdFilter.pickVariant(listOf(av1720, avc1080), hevc1440))
+        // Codecs are read from the multivariant playlist.
+        assertEquals("avc", TwitchAdFilter.parseVariants(master("720p60" to primary720), primaryMasterUrl).single().videoCodec)
+    }
+
+    @Test
+    fun cushionIsConfigurable() {
+        assertEquals(8_000L, AdFilterConfig.DEFAULT.cushionMs)
+        assertEquals(12_000L, AdFilterConfig.parse("""{"cushionMs": 12000}""")!!.cushionMs)
+        assertEquals(8_000L, AdFilterConfig.parse("""{"cushionMs": 500}""")!!.cushionMs)
+    }
+
+    @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)
         stitcher.update(media(0, (0..3).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)

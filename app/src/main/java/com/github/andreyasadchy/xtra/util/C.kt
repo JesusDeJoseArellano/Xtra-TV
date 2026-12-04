@@ -186,6 +186,7 @@ object C {
     const val PLAYER_KEEP_CHAT_OPEN = "player_keep_chat_open"
     const val PLAYER_AD_FILTER = "player_ad_filter"
     const val PLAYER_AD_FILTER_ARCHIVE = "player_ad_filter_archive"
+    const val PLAYER_AD_FILTER_CUSHION = "player_ad_filter_cushion"
     const val PLAYER_AD_FILTER_CONFIG_URL = "player_ad_filter_config_url"
     const val PLAYER_STREAM_HEADERS = "player_stream_headers"
     const val PLAYER_SHOW_UPTIME = "player_show_uptime"

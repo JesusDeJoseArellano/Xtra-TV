@@ -18,6 +18,15 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:dependency="player_ad_filter"
+        android:key="player_ad_filter_cushion"
+        android:summary="@string/ad_filter_cushion_summary"
+        android:title="@string/ad_filter_cushion"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <EditTextPreference
         android:defaultValue="https://raw.githubusercontent.com/JesusDeJoseArellano/Xtra-TV/master/adfilter-config.json"
         android:dependency="player_ad_filter"

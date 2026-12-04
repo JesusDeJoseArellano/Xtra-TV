@@ -15,5 +15,6 @@
   "searchBudgetMs": 2000,
   "minLiveTail": 2,
   "archiveFill": true,
-  "archiveSegments": 6
+  "archiveSegments": 6,
+  "cushionMs": 8000
 }
