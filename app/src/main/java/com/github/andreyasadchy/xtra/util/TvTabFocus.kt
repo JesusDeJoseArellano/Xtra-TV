@@ -22,6 +22,9 @@ import com.google.android.material.tabs.TabLayout
  * - OK on a tab opens it and moves focus into its list.
  * - Up from the top row of the list moves focus to the tab bar (or the sort bar under it).
  * - Back from anywhere in a list jumps straight to the tab bar; Back again goes back as usual.
+ * - Down from above the tabs (the search and menu buttons) goes to the selected tab, not the tab
+ *   that happens to be below (which would switch tabs: Down on Live jumping to Channels).
+ * - When the screen opens with nothing focused, focus starts on the selected tab.
  * - Down from the tab bar moves focus into the page that is showing. If that page has nothing to
  *   focus yet (still loading or refreshing), focus stays on the tab.
  * - Only the page that is showing can take focus. The pager keeps the other tabs' pages loaded
@@ -46,6 +49,14 @@ fun TabLayout.setupTvFocus(viewPager: ViewPager2) {
         configureTvTabView(strip.getChildAt(i))
     }
     blockFocusOnHiddenPages(viewPager)
+    // Start on the selected tab, not wherever Android puts focus first (the search button)
+    post {
+        val focused = rootView?.findFocus()
+        val appBar = findAppBar(this)
+        if (isAttachedToWindow && (focused == null || (appBar != null && focused.isInside(appBar) && !focused.isInside(this)))) {
+            getTabAt(selectedTabPosition)?.view?.requestFocus()
+        }
+    }
     // Tabs are rebuilt when the pager's adapter changes
     strip.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
         override fun onChildViewAdded(parent: View?, child: View?) {
@@ -216,9 +227,15 @@ private fun moveDownToPage(focused: View): Boolean {
     area ?: return false
     val viewPager = area.getTag(R.id.tv_tab_pager) as ViewPager2
     if (focused.isInside(viewPager)) return false
-    // Something else in the header below this view (e.g. the sort bar): go there first
-    FocusFinder.getInstance().findNextFocus(area, focused, View.FOCUS_DOWN)?.takeUnless { it.isInside(viewPager) }?.let {
-        return it.requestFocus()
+    val tabLayout = viewPager.getTag(R.id.tv_tab_layout) as? TabLayout
+    // Something else in the header below this view (e.g. the tabs below the search button, or the
+    // sort bar below the tabs): go there first. Into the tab bar always on the selected tab, so
+    // moving down never switches tabs.
+    FocusFinder.getInstance().findNextFocus(area, focused, View.FOCUS_DOWN)?.takeUnless { it.isInside(viewPager) }?.let { next ->
+        val target = if (tabLayout != null && next.isInside(tabLayout) && !focused.isInside(tabLayout)) {
+            tabLayout.getTabAt(tabLayout.selectedTabPosition)?.view ?: next
+        } else next
+        return target.requestFocus()
     }
     // Nothing to focus in the page yet (loading or refreshing): stay here rather than letting
     // Android's focus search pick something else, such as a card of another tab's page.
