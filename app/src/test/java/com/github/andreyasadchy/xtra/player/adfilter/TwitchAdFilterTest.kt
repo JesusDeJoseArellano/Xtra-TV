@@ -510,6 +510,43 @@ class TwitchAdFilterTest {
     }
 
     @Test
+    fun proxyIsOnlyUsedWhenNoBackupIsAdFree() {
+        val proxyMaster = "https://proxy.test/live/testchannel"
+        val proxy720 = "https://video-weaver.proxy.test/v1/playlist/proxy720.m3u8"
+        val asked = mutableListOf<String>()
+        fun filter(backupsAdFree: Boolean) = TwitchAdFilter(
+            fetchText = { url ->
+                asked.add(url)
+                when (url) {
+                    proxyMaster -> master("720p60" to proxy720)
+                    proxy720 -> media(800, (5..9).map { Triple(it, "https://seg/p$it.ts", "live") })
+                    backupMasterUrl -> master("720p60" to backup720)
+                    backup720 -> if (backupsAdFree) media(900, (5..9).map { Triple(it, "https://seg/b$it.ts", "live") }) else adsAt(700, 0)
+                    else -> null
+                }
+            },
+            loadBackupMasterUrl = { _, type -> if (type == "embed") backupMasterUrl else null },
+            onAdBreak = {},
+            loadProxyMasterUrl = { proxyMaster },
+        )
+        // A backup is ad-free: the proxy isn't contacted at all.
+        filter(backupsAdFree = true).let {
+            it.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+            it.onMediaPlaylist(cleanStart(), primary720)
+            assertTrue(it.onMediaPlaylist(adsAt(102, 2), primary720).contains("https://seg/b9.ts"))
+        }
+        assertFalse(asked.toString(), asked.any { it.startsWith("https://proxy.test") || it.contains("proxy.test") })
+        // Every backup has ads: the proxy's stream is played.
+        filter(backupsAdFree = false).let {
+            it.onMultivariantPlaylist(master("720p60" to primary720), primaryMasterUrl)
+            it.onMediaPlaylist(cleanStart(), primary720)
+            val out = it.onMediaPlaylist(adsAt(102, 2), primary720)
+            assertTrue(out.contains("https://seg/p9.ts"))
+            assertFalse(out.contains("https://seg/ad"))
+        }
+    }
+
+    @Test
     fun windowSlidesAndCountsDiscontinuities() {
         val stitcher = PlaylistStitcher(maxWindow = 4)
         stitcher.update(media(0, (0..3).map { Triple(it, "https://seg/a$it.ts", "live") }), "https://x/p.m3u8", "primary", false)

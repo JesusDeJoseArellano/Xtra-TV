@@ -3,6 +3,20 @@
 
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:key="player_lower_quality_on_drops"
+        android:summary="@string/lower_quality_on_drops_summary"
+        android:title="@string/lower_quality_on_drops"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <Preference
+        android:key="player_quality_cap"
+        android:title="@string/quality_cap"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="player_match_frame_rate"
         android:summary="@string/match_frame_rate_summary"
         android:title="@string/match_frame_rate"

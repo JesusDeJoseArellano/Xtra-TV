@@ -200,6 +200,12 @@ class LoginActivity : AppCompatActivity() {
             }
             webView.webChromeClient = WebChromeClient()
             webView.webViewClient = object : WebViewClientCompat() {
+                // The page's browser engine crashed or was stopped (low memory): close login, not the app
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    finish()
+                    return true
+                }
+
 
                 override fun shouldInterceptRequest(view: WebView, webViewRequest: WebResourceRequest): WebResourceResponse? {
                     if (readHeaders) {
@@ -568,6 +574,12 @@ class LoginActivity : AppCompatActivity() {
             }
             secondaryWebView.webChromeClient = WebChromeClient()
             secondaryWebView.webViewClient = object : WebViewClientCompat() {
+                // The page's browser engine crashed or was stopped (low memory): close login, not the app
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    finish()
+                    return true
+                }
+
                 override fun shouldInterceptRequest(view: WebView, webViewRequest: WebResourceRequest): WebResourceResponse? {
                     if (readHeaders2) {
                         val token = webViewRequest.requestHeaders.entries.find {

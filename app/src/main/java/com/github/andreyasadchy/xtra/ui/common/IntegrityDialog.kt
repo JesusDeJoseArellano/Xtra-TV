@@ -57,6 +57,12 @@ class IntegrityDialog : DialogFragment() {
             settings.displayZoomControls = false
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClientCompat() {
+                // The page's browser engine crashed or was stopped (low memory): close this dialog, not the app
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    dismissAllowingStateLoss()
+                    return true
+                }
+
 
                 override fun shouldInterceptRequest(view: WebView, webViewRequest: WebResourceRequest): WebResourceResponse? {
                     if (!webViewRequest.requestHeaders.entries.find { it.key.equals("Client-Integrity", true) }?.value.isNullOrBlank()) {

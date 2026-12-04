@@ -28,6 +28,15 @@
         app:singleLineTitle="false" />
 
     <EditTextPreference
+        android:defaultValue=""
+        android:dependency="player_ad_filter"
+        android:key="player_ad_filter_proxy"
+        android:summary="@string/ad_filter_proxy_summary"
+        android:title="@string/ad_filter_proxy"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <EditTextPreference
         android:defaultValue="https://raw.githubusercontent.com/JesusDeJoseArellano/Xtra-TV/master/adfilter-config.json"
         android:dependency="player_ad_filter"
         android:key="player_ad_filter_config_url"

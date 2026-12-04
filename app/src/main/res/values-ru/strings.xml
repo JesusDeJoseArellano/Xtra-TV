@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Войти в Twitch</string>
+    <string name="tv_login_instructions">Отсканируйте QR-код телефоном или откройте twitch.tv/activate и введите этот код:</string>
+    <string name="tv_login_browser">Войти через браузер</string>
+    <string name="tv_home_channel_name">Отслеживаемые в эфире</string>
+    <string name="tv_no_other_followed_streams">Других отслеживаемых каналов в эфире нет</string>
+    <string name="ad_filter">Блокировать рекламу</string>
+    <string name="ad_filter_summary">Во время рекламы переключаться на копию трансляции без рекламы или вырезать рекламу. Не используется с прокси.</string>
+    <string name="blocking_ads">Блокировка рекламы</string>
+    <string name="ad_filter_archive">Заполнять рекламу записью эфира</string>
+    <string name="ad_filter_archive_summary">Если трансляция без рекламы не найдена, во время рекламы показывать запись (VOD) эфира, затем вернуться к прямому эфиру. Только для каналов, которые сохраняют трансляции.</string>
+    <string name="ad_filter_cushion">Более плавные рекламные паузы</string>
+    <string name="ad_filter_cushion_summary">Отставать от прямого эфира примерно на 8 секунд, чтобы картинка не останавливалась, пока ищется трансляция без рекламы</string>
+    <string name="ad_filter_proxy">Прокси для рекламы</string>
+    <string name="ad_filter_proxy_summary">Используется только во время рекламы, если трансляция без рекламы не найдена. Адрес прокси-сервера, который возвращает плейлист трансляции, с $channel вместо канала, например https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Прокси видит, какой канал вы смотрите. Пусто: выключено.</string>
+    <string name="ad_filter_config_url">Файл настроек блокировки рекламы</string>
+    <string name="lower_quality_on_drops">Снижать качество, если этот телевизор не справляется</string>
+    <string name="lower_quality_on_drops_summary">Если картинка дёргается из-за пропущенных кадров, переключиться на качество ниже и запомнить его для этого телевизора</string>
+    <string name="quality_cap">Ограничение качества для этого телевизора</string>
+    <string name="quality_cap_none">Нет</string>
+    <string name="quality_cap_set">%1$s (нажмите, чтобы убрать)</string>
+    <string name="quality_lowered">Этот телевизор не справлялся: качество снижено до %1$s</string>
+    <string name="match_frame_rate">Подстраивать частоту кадров</string>
+    <string name="match_frame_rate_summary">Переключать телевизор на частоту обновления, подходящую трансляции (например, 50 Гц для 50 fps), для более плавного движения. Некоторые телевизоры на мгновение гаснут при переключении.</string>
+    <string name="update_whats_new">Что нового:</string>
+    <string name="ad_filter_log">Журнал блокировки рекламы и ошибок</string>
+    <string name="ad_filter_log_summary">Последние рекламные паузы, ошибки плеера и сбои. Также сохраняется в Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Пока ничего не записано.</string>
+    <string name="ad_filter_log_clear">Очистить</string>
+    <string name="ad_filter_log_close">Закрыть</string>
 </resources>

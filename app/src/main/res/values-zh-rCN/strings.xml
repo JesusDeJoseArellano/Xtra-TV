@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">登录 Twitch</string>
+    <string name="tv_login_instructions">用手机扫描二维码，或前往 twitch.tv/activate 输入此代码：</string>
+    <string name="tv_login_browser">改用浏览器登录</string>
+    <string name="tv_home_channel_name">关注的直播</string>
+    <string name="tv_no_other_followed_streams">没有其他关注的频道在直播</string>
+    <string name="ad_filter">屏蔽广告</string>
+    <string name="ad_filter_summary">广告期间切换到无广告的直播副本，或剪掉广告。使用代理时不启用。</string>
+    <string name="blocking_ads">正在屏蔽广告</string>
+    <string name="ad_filter_archive">用直播存档填充广告时段</string>
+    <string name="ad_filter_archive_summary">找不到无广告直播时，广告期间播放直播录像（VOD），之后回到直播。仅限保存直播录像的频道。</string>
+    <string name="ad_filter_cushion">更流畅的广告时段</string>
+    <string name="ad_filter_cushion_summary">比直播延迟约 8 秒播放，在寻找无广告直播时画面不中断</string>
+    <string name="ad_filter_proxy">广告时段代理</string>
+    <string name="ad_filter_proxy_summary">仅在广告期间找不到无广告直播时使用。返回直播播放列表的代理服务器地址，用 $channel 表示频道，例如 https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true。代理可以看到你在看哪个频道。留空：关闭。</string>
+    <string name="ad_filter_config_url">广告屏蔽设置文件</string>
+    <string name="lower_quality_on_drops">电视性能不足时降低画质</string>
+    <string name="lower_quality_on_drops_summary">因丢帧导致画面卡顿时，切换到低一档的画质，并为这台电视记住</string>
+    <string name="quality_cap">这台电视的画质上限</string>
+    <string name="quality_cap_none">无</string>
+    <string name="quality_cap_set">%1$s（按下以移除）</string>
+    <string name="quality_lowered">这台电视性能不足：画质已降至 %1$s</string>
+    <string name="match_frame_rate">匹配帧率</string>
+    <string name="match_frame_rate_summary">将电视切换到适合直播的刷新率（例如 50 fps 用 50 Hz），让动作更流畅。部分电视切换时会短暂黑屏。</string>
+    <string name="update_whats_new">新功能：</string>
+    <string name="ad_filter_log">广告屏蔽和错误日志</string>
+    <string name="ad_filter_log_summary">最近的广告、播放器错误和崩溃。也保存在 Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">尚无记录。</string>
+    <string name="ad_filter_log_clear">清除</string>
+    <string name="ad_filter_log_close">关闭</string>
 </resources>

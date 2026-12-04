@@ -579,4 +579,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Twitch\'e giriş yap</string>
+    <string name="tv_login_instructions">QR kodunu telefonunla tara veya twitch.tv/activate adresine gidip bu kodu gir:</string>
+    <string name="tv_login_browser">Bunun yerine tarayıcıyla giriş yap</string>
+    <string name="tv_home_channel_name">Takip edilenler canlı</string>
+    <string name="tv_no_other_followed_streams">Takip ettiğin başka kanal canlı değil</string>
+    <string name="ad_filter">Reklamları engelle</string>
+    <string name="ad_filter_summary">Reklam aralarında yayının reklamsız bir kopyasına geç veya reklamları kes. Proxy ile kullanılmaz.</string>
+    <string name="blocking_ads">Reklamlar engelleniyor</string>
+    <string name="ad_filter_archive">Reklam aralarını canlı arşivle doldur</string>
+    <string name="ad_filter_archive_summary">Reklamsız yayın bulunamazsa reklam sırasında yayının kaydını (VOD) oynat, sonra canlıya dön. Yalnızca yayınlarını kaydeden kanallarda.</string>
+    <string name="ad_filter_cushion">Daha akıcı reklam araları</string>
+    <string name="ad_filter_cushion_summary">Canlının yaklaşık 8 saniye gerisinden oynat; böylece reklamsız yayın aranırken görüntü devam eder</string>
+    <string name="ad_filter_proxy">Reklam arası proxy\'si</string>
+    <string name="ad_filter_proxy_summary">Yalnızca reklam arasında reklamsız yayın bulunamadığında kullanılır. Yayının oynatma listesini döndüren bir proxy sunucusunun adresi, kanal için $channel ile, ör. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Proxy hangi kanalı izlediğini görür. Boş: kapalı.</string>
+    <string name="ad_filter_config_url">Reklam engelleme ayar dosyası</string>
+    <string name="lower_quality_on_drops">Bu TV yetişemezse kaliteyi düşür</string>
+    <string name="lower_quality_on_drops_summary">Kareler atlandığı için görüntü takılırsa bir alt kaliteye geç ve bunu bu TV için hatırla</string>
+    <string name="quality_cap">Bu TV için kalite sınırı</string>
+    <string name="quality_cap_none">Yok</string>
+    <string name="quality_cap_set">%1$s (kaldırmak için bas)</string>
+    <string name="quality_lowered">Bu TV yetişemedi: kalite %1$s seviyesine düşürüldü</string>
+    <string name="match_frame_rate">Kare hızını eşle</string>
+    <string name="match_frame_rate_summary">Daha akıcı hareket için TV\'yi yayına uygun bir yenileme hızına geçir (ör. 50 fps için 50 Hz). Bazı TV\'ler geçiş sırasında bir an kararır.</string>
+    <string name="update_whats_new">Yenilikler:</string>
+    <string name="ad_filter_log">Reklam engelleme ve hata günlüğü</string>
+    <string name="ad_filter_log_summary">Son reklam araları, oynatıcı hataları ve çökmeler. Ayrıca Android/data/…/files/adfilter-log.txt dosyasına kaydedilir</string>
+    <string name="ad_filter_log_empty">Henüz kayıt yok.</string>
+    <string name="ad_filter_log_clear">Temizle</string>
+    <string name="ad_filter_log_close">Kapat</string>
 </resources>

@@ -578,4 +578,33 @@
     <string name="starting_proxy">Starting proxy</string>
     <string name="stopping_proxy">Stopping proxy</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Entrar na Twitch</string>
+    <string name="tv_login_instructions">Escaneie o QR code com o celular, ou acesse twitch.tv/activate e digite este código:</string>
+    <string name="tv_login_browser">Entrar pelo navegador</string>
+    <string name="tv_home_channel_name">Seguidos ao vivo</string>
+    <string name="tv_no_other_followed_streams">Nenhum outro canal seguido está ao vivo</string>
+    <string name="ad_filter">Bloquear anúncios</string>
+    <string name="ad_filter_summary">Durante os intervalos de anúncios, trocar para uma cópia da transmissão sem anúncios ou cortar os anúncios. Não usado com um proxy.</string>
+    <string name="blocking_ads">Bloqueando anúncios</string>
+    <string name="ad_filter_archive">Preencher anúncios com o arquivo da live</string>
+    <string name="ad_filter_archive_summary">Se nenhuma transmissão sem anúncios for encontrada, reproduzir a gravação (VOD) da transmissão durante o anúncio e depois voltar ao vivo. Só para canais que salvam suas transmissões.</string>
+    <string name="ad_filter_cushion">Intervalos de anúncios mais suaves</string>
+    <string name="ad_filter_cushion_summary">Reproduzir cerca de 8 segundos atrás do ao vivo, para a imagem continuar enquanto uma transmissão sem anúncios é encontrada</string>
+    <string name="ad_filter_proxy">Proxy para anúncios</string>
+    <string name="ad_filter_proxy_summary">Usado apenas durante um anúncio quando nenhuma transmissão sem anúncios é encontrada. Endereço de um servidor proxy que retorna a playlist da transmissão, com $channel para o canal, ex. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. O proxy vê qual canal você assiste. Vazio: desligado.</string>
+    <string name="ad_filter_config_url">Arquivo de configurações do bloqueio de anúncios</string>
+    <string name="lower_quality_on_drops">Baixar a qualidade se esta TV não acompanhar</string>
+    <string name="lower_quality_on_drops_summary">Quando a imagem trava porque quadros são perdidos, mudar para a próxima qualidade mais baixa e lembrar dela para esta TV</string>
+    <string name="quality_cap">Limite de qualidade para esta TV</string>
+    <string name="quality_cap_none">Nenhum</string>
+    <string name="quality_cap_set">%1$s (pressione para remover)</string>
+    <string name="quality_lowered">Esta TV não acompanhou: qualidade reduzida para %1$s</string>
+    <string name="match_frame_rate">Ajustar taxa de quadros</string>
+    <string name="match_frame_rate_summary">Mudar a TV para uma taxa de atualização adequada à transmissão (ex. 50 Hz para 50 fps) para movimentos mais suaves. Algumas TVs ficam pretas por um instante ao mudar.</string>
+    <string name="update_whats_new">Novidades:</string>
+    <string name="ad_filter_log">Registro de bloqueio de anúncios e erros</string>
+    <string name="ad_filter_log_summary">Intervalos de anúncios recentes, erros do player e travamentos. Também salvo em Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Nada registrado ainda.</string>
+    <string name="ad_filter_log_clear">Limpar</string>
+    <string name="ad_filter_log_close">Fechar</string>
 </resources>

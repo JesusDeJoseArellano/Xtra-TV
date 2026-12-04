@@ -578,4 +578,33 @@
     <string name="starting_proxy">Aviende su serbidore intermediàriu</string>
     <string name="stopping_proxy">Firmende su serbidore intermediàriu</string>
     <string name="use_gql_recent_messages">Load recent messages from Twitch when logged in</string>
+    <string name="tv_login_title">Intra in Twitch</string>
+    <string name="tv_login_instructions">Iscansi su còdighe QR cun su telèfonu, o bae a twitch.tv/activate e inserta custu còdighe:</string>
+    <string name="tv_login_browser">Intra imbetzes cun su navigadore</string>
+    <string name="tv_home_channel_name">Sighidos in direta</string>
+    <string name="tv_no_other_followed_streams">Perunu àteru canale sighidu est in direta</string>
+    <string name="ad_filter">Bloca sa publitzidade</string>
+    <string name="ad_filter_summary">In sas pàusas de publitzidade, passa a una còpia de su flussu chene publitzidade, o taza sa publitzidade. No impreadu cun unu proxy.</string>
+    <string name="blocking_ads">Blocu de sa publitzidade</string>
+    <string name="ad_filter_archive">Prena sas pàusas cun s\'archìviu de sa direta</string>
+    <string name="ad_filter_archive_summary">Si no s\'agatat unu flussu chene publitzidade, riprodue sa registratzione (VOD) de sa trasmissione in sa publitzidade, e pustis torra a sa direta. Petzi pro sos canales chi sarvant sas trasmissiones.</string>
+    <string name="ad_filter_cushion">Pàusas de publitzidade prus lìmpias</string>
+    <string name="ad_filter_cushion_summary">Riprodue unos 8 segundos in fatu de sa direta, gasi s\'immàgine sighit in s\'interis chi si chircat unu flussu chene publitzidade</string>
+    <string name="ad_filter_proxy">Proxy pro sa publitzidade</string>
+    <string name="ad_filter_proxy_summary">Impreadu petzi in una pàusa de publitzidade cando no s\'agatat unu flussu chene publitzidade. Indiritzu de unu serbidore proxy chi torrat sa lista de su flussu, cun $channel pro su canale, pro esèmpiu https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Su proxy bidet su canale chi ses mirende. Bòidu: disativadu.</string>
+    <string name="ad_filter_config_url">Archìviu de sas impostatziones de su blocu de sa publitzidade</string>
+    <string name="lower_quality_on_drops">Abassa sa calidade si custa TV no resessit a sighire</string>
+    <string name="lower_quality_on_drops_summary">Cando s\'immàgine si firmat ca si perdent fotogrammas, passa a sa calidade prus bassa e ammenta·dda pro custa TV</string>
+    <string name="quality_cap">Lìmite de calidade pro custa TV</string>
+    <string name="quality_cap_none">Perunu</string>
+    <string name="quality_cap_set">%1$s (preme pro bogare)</string>
+    <string name="quality_lowered">Custa TV no resessiat a sighire: calidade abassada a %1$s</string>
+    <string name="match_frame_rate">Adata sa frecuèntzia de sos fotogrammas</string>
+    <string name="match_frame_rate_summary">Imposta sa TV a una frecuèntzia adata a su flussu (pro esèmpiu 50 Hz pro 50 fps) pro movimentos prus lìmpios. Unas cantas TV divenent nieddas pro un\'istante in su cambiu.</string>
+    <string name="update_whats_new">Novidades:</string>
+    <string name="ad_filter_log">Registru de su blocu de sa publitzidade e de sos errores</string>
+    <string name="ad_filter_log_summary">Pàusas de publitzidade reghentes, errores de su riproduidore e arrestos. Sarvadu fintzas in Android/data/…/files/adfilter-log.txt</string>
+    <string name="ad_filter_log_empty">Ancora nudda registradu.</string>
+    <string name="ad_filter_log_clear">Isbòida</string>
+    <string name="ad_filter_log_close">Serra</string>
 </resources>
