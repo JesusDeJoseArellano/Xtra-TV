@@ -1216,6 +1216,23 @@ class SettingsActivity : AppCompatActivity() {
     class PlaybackSettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.playback_preferences, rootKey)
+            findPreference<Preference>("ad_filter_log")?.setOnPreferenceClickListener {
+                val context = requireContext()
+                if (com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.file == null) {
+                    com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.file =
+                        java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "adfilter-log.txt")
+                }
+                val text = com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.text(300).ifBlank { getString(R.string.ad_filter_log_empty) }
+                requireActivity().getAlertDialogBuilder()
+                    .setTitle(R.string.ad_filter_log)
+                    .setMessage(text)
+                    .setPositiveButton(R.string.ad_filter_log_close, null)
+                    .setNeutralButton(R.string.ad_filter_log_clear) { _, _ ->
+                        com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog.clear()
+                    }
+                    .show()
+                true
+            }
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
