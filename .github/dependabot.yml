@@ -1,0 +1,28 @@
+# Opens pull requests when the app's libraries, Gradle or the GitHub Actions it uses have
+# updates. Each pull request runs the TV tests (they run on every branch but master), and
+# nothing is merged without you.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+    open-pull-requests-limit: 5
+    groups:
+      # Media3 (ExoPlayer) changes playback, so its updates come on their own, to test on the TV
+      media3:
+        patterns: [ "androidx.media3:*" ]
+      # Every other minor and patch update together, in one pull request a week
+      minor-and-patch:
+        update-types: [ "minor", "patch" ]
+        exclude-patterns: [ "androidx.media3:*" ]
+    # Major versions come one per pull request, since they can need code changes
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: [ "*" ]
