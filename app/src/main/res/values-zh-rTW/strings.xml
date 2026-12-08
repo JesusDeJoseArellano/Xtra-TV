@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">最近的廣告、播放器錯誤和當機。也儲存在 Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">尚無記錄。</string>
     <string name="ad_filter_log_clear">清除</string>
-    <string name="ad_filter_log_close">關閉</string>
 </resources>

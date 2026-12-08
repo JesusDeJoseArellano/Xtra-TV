@@ -607,5 +607,4 @@
     <string name="ad_filter_log_summary">Son reklam araları, oynatıcı hataları ve çökmeler. Ayrıca Android/data/…/files/adfilter-log.txt dosyasına kaydedilir</string>
     <string name="ad_filter_log_empty">Henüz kayıt yok.</string>
     <string name="ad_filter_log_clear">Temizle</string>
-    <string name="ad_filter_log_close">Kapat</string>
 </resources>

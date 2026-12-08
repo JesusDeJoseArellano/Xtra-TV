@@ -607,5 +607,4 @@
     <string name="ad_filter_log_summary">Jeda iklan terbaru, kesalahan pemutar, dan crash. Juga disimpan di Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Belum ada yang dicatat.</string>
     <string name="ad_filter_log_clear">Hapus</string>
-    <string name="ad_filter_log_close">Tutup</string>
 </resources>

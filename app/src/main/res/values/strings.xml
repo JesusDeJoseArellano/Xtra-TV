@@ -635,5 +635,4 @@
     <string name="ad_filter_log_save_failed">Couldn\'t save the log: %1$s</string>
     <string name="ad_filter_log_share">Share</string>
     <string name="ad_filter_log_share_failed">No app on this TV can receive the log. Try Save to Downloads.</string>
-    <string name="ad_filter_log_close">Close</string>
 </resources>

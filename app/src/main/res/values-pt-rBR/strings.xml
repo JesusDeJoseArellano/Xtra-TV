@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">Intervalos de anúncios recentes, erros do player e travamentos. Também salvo em Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Nada registrado ainda.</string>
     <string name="ad_filter_log_clear">Limpar</string>
-    <string name="ad_filter_log_close">Fechar</string>
 </resources>
