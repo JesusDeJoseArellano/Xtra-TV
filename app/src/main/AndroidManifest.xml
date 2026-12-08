@@ -18,7 +18,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 12+: updates the app installed itself install without asking -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -81,14 +80,6 @@
         <service
             android:name=".ui.player.MediaPlayerService"
             android:foregroundServiceType="mediaPlayback" />
-
-        <service
-            android:name=".ui.download.VideoDownloadService"
-            android:foregroundServiceType="specialUse" />
-
-        <service
-            android:name=".ui.download.StreamDownloadService"
-            android:foregroundServiceType="specialUse" />
 
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

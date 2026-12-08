@@ -63,12 +63,6 @@
         android:id="@+id/followMediaFragment"
         android:name="com.github.andreyasadchy.xtra.ui.following.FollowMediaFragment" />
     <fragment
-        android:id="@+id/savedPagerFragment"
-        android:name="com.github.andreyasadchy.xtra.ui.saved.SavedPagerFragment" />
-    <fragment
-        android:id="@+id/savedMediaFragment"
-        android:name="com.github.andreyasadchy.xtra.ui.saved.SavedMediaFragment" />
-    <fragment
         android:id="@+id/searchPagerFragment"
         android:name="com.github.andreyasadchy.xtra.ui.search.SearchPagerFragment">
         <argument

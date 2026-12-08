@@ -6,7 +6,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -66,7 +65,6 @@ import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.RadioButtonDialogFragment
-import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
@@ -1018,18 +1016,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                 }
                 if (playbackService?.type == BasePlaybackService.VIDEO) {
-                    if (requireContext().prefs().getBoolean(C.PLAYER_MENU_BOOKMARK, true)) {
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                viewModel.isBookmarked.collectLatest {
-                                    if (it != null) {
-                                        (childFragmentManager.findFragmentByTag("closeOnPip") as? PlayerSettingsDialog?)?.setBookmarkText(it)
-                                        viewModel.isBookmarked.value = null
-                                    }
-                                }
-                            }
-                        }
-                    }
                     if (!playbackService?.videoId.isNullOrBlank() && (requireContext().prefs().getBoolean(C.PLAYER_GAMES_BUTTON, true) || requireContext().prefs().getBoolean(C.PLAYER_MENU_GAMES, false))) {
                         viewLifecycleOwner.lifecycleScope.launch {
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1679,33 +1665,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         viewModel.gamesList.value?.let {
             PlayerGamesDialog.newInstance(it).show(childFragmentManager, "closeOnPip")
         }
-    }
-
-    fun checkBookmark() {
-        playbackService?.videoId?.let { viewModel.checkBookmark(it) }
-    }
-
-    fun saveBookmark() {
-        viewModel.saveBookmark(
-            filesDir = requireContext().filesDir.path,
-            networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-            helixHeaders = TwitchApiHelper.getHelixHeaders(requireContext()),
-            gqlHeaders = TwitchApiHelper.getGQLHeaders(requireContext()),
-            videoId = playbackService?.videoId,
-            title = playbackService?.title,
-            uploadDate = playbackService?.createdAt,
-            durationSeconds = playbackService?.durationSeconds,
-            type = playbackService?.videoType,
-            animatedPreviewUrl = playbackService?.videoAnimatedPreviewURL,
-            channelId = playbackService?.channelId,
-            channelLogin = playbackService?.channelLogin,
-            channelName = playbackService?.channelName,
-            channelImage = playbackService?.channelImage,
-            thumbnail = playbackService?.thumbnail,
-            gameId = playbackService?.gameId,
-            gameSlug = playbackService?.gameSlug,
-            gameName = playbackService?.gameName,
-        )
     }
 
     fun share() {
@@ -2447,88 +2406,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             playbackService?.channelLogin,
             playbackService?.createdAt,
         )
-    }
-
-    fun showDownloadDialog() {
-        if (playbackService?.loaded == true) {
-            when (playbackService?.type) {
-                BasePlaybackService.STREAM -> {
-                    val qualities = playbackService?.qualities?.filter { !it.url.isNullOrBlank() }
-                    DownloadDialog.newStreamInstance(
-                        id = playbackService?.streamId,
-                        channelId = playbackService?.channelId,
-                        channelLogin = playbackService?.channelLogin,
-                        channelName = playbackService?.channelName,
-                        channelImage = playbackService?.channelImage,
-                        gameId = playbackService?.gameId,
-                        gameSlug = playbackService?.gameSlug,
-                        gameName = playbackService?.gameName,
-                        title = playbackService?.title,
-                        thumbnail = playbackService?.thumbnail,
-                        createdAt = playbackService?.createdAt,
-                        qualityNames = qualities?.map { it.name.toString() }?.toTypedArray(),
-                        qualityResolutions = qualities?.map { it.resolution.toString() }?.toTypedArray(),
-                        qualityFrameRates = qualities?.map { it.frameRate.toString() }?.toTypedArray(),
-                        qualityBitrates = qualities?.map { it.bitrate.toString() }?.toTypedArray(),
-                        qualityCodecs = qualities?.map { it.codecs.toString() }?.toTypedArray(),
-                        qualityUrls = qualities?.map { it.url.toString() }?.toTypedArray(),
-                    ).show(childFragmentManager, null)
-                }
-                BasePlaybackService.VIDEO -> {
-                    val qualities = playbackService?.qualities?.filter { !it.url.isNullOrBlank() }
-                    DownloadDialog.newVideoInstance(
-                        id = playbackService?.videoId,
-                        channelId = playbackService?.channelId,
-                        channelLogin = playbackService?.channelLogin,
-                        channelName = playbackService?.channelName,
-                        channelImage = playbackService?.channelImage,
-                        gameId = playbackService?.gameId,
-                        gameSlug = playbackService?.gameSlug,
-                        gameName = playbackService?.gameName,
-                        title = playbackService?.title,
-                        thumbnail = playbackService?.thumbnail,
-                        createdAt = playbackService?.createdAt,
-                        durationSeconds = playbackService?.durationSeconds,
-                        type = playbackService?.videoType,
-                        animatedPreviewUrl = playbackService?.videoAnimatedPreviewURL,
-                        totalDuration = getTotalDuration(),
-                        currentPosition = getCurrentPosition(),
-                        qualityNames = qualities?.map { it.name.toString() }?.toTypedArray(),
-                        qualityResolutions = qualities?.map { it.resolution.toString() }?.toTypedArray(),
-                        qualityFrameRates = qualities?.map { it.frameRate.toString() }?.toTypedArray(),
-                        qualityBitrates = qualities?.map { it.bitrate.toString() }?.toTypedArray(),
-                        qualityCodecs = qualities?.map { it.codecs.toString() }?.toTypedArray(),
-                        qualityUrls = qualities?.map { it.url.toString() }?.toTypedArray(),
-                    ).show(childFragmentManager, null)
-                }
-                BasePlaybackService.CLIP -> {
-                    val qualities = playbackService?.qualities?.filter { !it.url.isNullOrBlank() }
-                    DownloadDialog.newClipInstance(
-                        id = playbackService?.clipId,
-                        channelId = playbackService?.channelId,
-                        channelLogin = playbackService?.channelLogin,
-                        channelName = playbackService?.channelName,
-                        channelImage = playbackService?.channelImage,
-                        gameId = playbackService?.gameId,
-                        gameSlug = playbackService?.gameSlug,
-                        gameName = playbackService?.gameName,
-                        title = playbackService?.title,
-                        thumbnail = playbackService?.thumbnail,
-                        createdAt = playbackService?.createdAt,
-                        durationSeconds = playbackService?.durationSeconds,
-                        videoId = playbackService?.videoId,
-                        videoOffsetSeconds = playbackService?.videoOffsetSeconds,
-                        videoCreatedAt = playbackService?.videoCreatedAt,
-                        qualityNames = qualities?.map { it.name.toString() }?.toTypedArray(),
-                        qualityResolutions = qualities?.map { it.resolution.toString() }?.toTypedArray(),
-                        qualityFrameRates = qualities?.map { it.frameRate.toString() }?.toTypedArray(),
-                        qualityBitrates = qualities?.map { it.bitrate.toString() }?.toTypedArray(),
-                        qualityCodecs = qualities?.map { it.codecs.toString() }?.toTypedArray(),
-                        qualityUrls = qualities?.map { it.url.toString() }?.toTypedArray(),
-                    ).show(childFragmentManager, null)
-                }
-            }
-        }
     }
 
     fun onSleepTimerChanged(durationMs: Long, hours: Int, minutes: Int, lockScreen: Boolean) {

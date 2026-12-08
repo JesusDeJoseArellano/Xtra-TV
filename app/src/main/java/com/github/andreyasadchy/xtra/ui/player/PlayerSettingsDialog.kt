@@ -249,17 +249,6 @@ class PlayerSettingsDialog : BottomSheetDialogFragment() {
         }
     }
 
-    fun setBookmarkText(isBookmarked: Boolean) {
-        with(binding) {
-            menuBookmark.visibility = View.VISIBLE
-            menuBookmark.text = getString(if (isBookmarked) R.string.remove_bookmark else R.string.add_bookmark)
-            menuBookmark.setOnClickListener {
-                (parentFragment as? PlayerFragment)?.saveBookmark()
-                dismiss()
-            }
-        }
-    }
-
     fun setSubtitles(subtitles: Tracks.Group? = null) {
         with(binding) {
             if (subtitles != null && requireContext().prefs().getBoolean(C.PLAYER_MENU_SUBTITLES, true)) {

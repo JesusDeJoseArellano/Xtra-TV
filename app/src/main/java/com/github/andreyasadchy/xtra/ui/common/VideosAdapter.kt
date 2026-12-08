@@ -34,8 +34,6 @@ import kotlin.time.Instant
 
 class VideosAdapter(
     private val fragment: Fragment,
-    private val showDownloadDialog: (Video) -> Unit,
-    private val saveBookmark: (Video) -> Unit,
     private val showGame: Boolean = true,
     private val showChannel: Boolean = true,
 ) : PagingDataAdapter<Video, VideosAdapter.PagingViewHolder>(
@@ -97,10 +95,6 @@ class VideosAdapter(
                             },
                             startFromBeginning
                         )
-                    }
-                    root.setOnLongClickListener {
-                        showDownloadDialog(item)
-                        true
                     }
                     fragment.requireContext().imageLoader.enqueue(
                         ImageRequest.Builder(fragment.requireContext()).apply {

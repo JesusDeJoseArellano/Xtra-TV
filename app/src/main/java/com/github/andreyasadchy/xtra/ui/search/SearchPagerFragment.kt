@@ -165,7 +165,7 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
             }.attach()
             tabLayout.setupTvFocus(viewPager)
             val navController = findNavController()
-            val appBarConfiguration = AppBarConfiguration(setOf(R.id.rootGamesFragment, R.id.rootTopFragment, R.id.followPagerFragment, R.id.followMediaFragment, R.id.savedPagerFragment, R.id.savedMediaFragment))
+            val appBarConfiguration = AppBarConfiguration(setOf(R.id.rootGamesFragment, R.id.rootTopFragment, R.id.followPagerFragment, R.id.followMediaFragment))
             toolbar.setupWithNavController(navController, appBarConfiguration)
             toolbar.setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {

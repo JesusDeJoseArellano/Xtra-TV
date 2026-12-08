@@ -75,13 +75,6 @@
         android:id="@+id/action_global_apiTokenSettingsFragment"
         app:destination="@id/apiTokenSettingsFragment" />
     <fragment
-        android:id="@+id/downloadSettingsFragment"
-        android:name="com.github.andreyasadchy.xtra.ui.settings.SettingsActivity$DownloadSettingsFragment"
-        android:label="@string/download_settings" />
-    <action
-        android:id="@+id/action_global_downloadSettingsFragment"
-        app:destination="@id/downloadSettingsFragment" />
-    <fragment
         android:id="@+id/updateSettingsFragment"
         android:name="com.github.andreyasadchy.xtra.ui.settings.SettingsActivity$UpdateSettingsFragment"
         android:label="@string/update_settings" />

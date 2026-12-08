@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
@@ -62,7 +61,6 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.github.andreyasadchy.xtra.R
-import com.github.andreyasadchy.xtra.XtraApp
 import com.github.andreyasadchy.xtra.databinding.ActivityMainBinding
 import com.github.andreyasadchy.xtra.databinding.DialogUpdateDownloadBinding
 import com.github.andreyasadchy.xtra.model.PlaybackState
@@ -72,8 +70,6 @@ import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
-import com.github.andreyasadchy.xtra.ui.download.StreamDownloadService
-import com.github.andreyasadchy.xtra.ui.download.VideoDownloadService
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.games.GamesFragmentDirections
@@ -82,9 +78,6 @@ import com.github.andreyasadchy.xtra.ui.player.BasePlaybackService
 import com.github.andreyasadchy.xtra.ui.player.ExoPlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.MediaPlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
-import com.github.andreyasadchy.xtra.ui.saved.SavedMediaFragment
-import com.github.andreyasadchy.xtra.ui.saved.SavedPagerFragment
-import com.github.andreyasadchy.xtra.ui.saved.downloads.DownloadsFragment
 import com.github.andreyasadchy.xtra.ui.search.SearchPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
@@ -271,79 +264,6 @@ class MainActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.checkCellularStatus.collectLatest {
-                    if (it) {
-                        val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-                        val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-                        val cellular = networkCapabilities != null && networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-                        if (!cellular) {
-                            if (prefs.getBoolean(C.DOWNLOAD_WIFI_ONLY, false)) {
-                                val downloads = viewModel.getWaitingDownloads()
-                                if (downloads.isNotEmpty()) {
-                                    downloads.forEach {
-                                        val intent = if (it.live) {
-                                            Intent(this@MainActivity, StreamDownloadService::class.java).apply {
-                                                action = StreamDownloadService.INTENT_START
-                                                putExtra(StreamDownloadService.KEY_VIDEO_ID, it.id)
-                                            }
-                                        } else {
-                                            Intent(this@MainActivity, VideoDownloadService::class.java).apply {
-                                                action = VideoDownloadService.INTENT_START
-                                                putExtra(VideoDownloadService.KEY_VIDEO_ID, it.id)
-                                            }
-                                        }
-                                        startService(intent)
-                                    }
-                                    val currentFragment = supportFragmentManager.findFragmentById(R.id.navHostFragment)?.childFragmentManager?.fragments?.getOrNull(0)
-                                    if (currentFragment is SavedPagerFragment || currentFragment is SavedMediaFragment) {
-                                        val fragment = currentFragment.childFragmentManager.fragments.find { it is DownloadsFragment }
-                                        if (downloads.any { it.live }) {
-                                            (fragment as? DownloadsFragment)?.bindStreamDownloadService(true)
-                                        }
-                                        if (downloads.any { !it.live }) {
-                                            (fragment as? DownloadsFragment)?.bindVideoDownloadService(true)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        viewModel.checkCellularStatus.value = false
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.startDownloadService.collect {
-                    val videoId = it.first
-                    val live = it.second
-                    if (live) {
-                        val intent = Intent(this@MainActivity, StreamDownloadService::class.java).apply {
-                            action = StreamDownloadService.INTENT_START
-                            putExtra(StreamDownloadService.KEY_VIDEO_ID, videoId)
-                        }
-                        startService(intent)
-                    } else {
-                        val intent = Intent(this@MainActivity, VideoDownloadService::class.java).apply {
-                            action = VideoDownloadService.INTENT_START
-                            putExtra(VideoDownloadService.KEY_VIDEO_ID, videoId)
-                        }
-                        startService(intent)
-                    }
-                    val currentFragment = supportFragmentManager.findFragmentById(R.id.navHostFragment)?.childFragmentManager?.fragments?.getOrNull(0)
-                    if (currentFragment is SavedPagerFragment || currentFragment is SavedMediaFragment) {
-                        val fragment = currentFragment.childFragmentManager.fragments.find { it is DownloadsFragment }
-                        if (live) {
-                            (fragment as? DownloadsFragment)?.bindStreamDownloadService(true)
-                        } else {
-                            (fragment as? DownloadsFragment)?.bindVideoDownloadService(true)
-                        }
-                    }
-                }
-            }
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.updateUrl.collectLatest {
                     if (it != null) {
                         getAlertDialogBuilder()
@@ -427,12 +347,6 @@ class MainActivity : AppCompatActivity() {
             override fun onAvailable(network: Network) {
                 lifecycleScope.launch {
                     viewModel.checkNetworkStatus.value = true
-                }
-            }
-
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                lifecycleScope.launch {
-                    viewModel.checkCellularStatus.value = true
                 }
             }
 
@@ -1156,18 +1070,6 @@ class MainActivity : AppCompatActivity() {
 
     fun getSleepTimerTimeLeft(): Long {
         return viewModel.sleepTimerEndTime - System.currentTimeMillis()
-    }
-
-    fun downloadStream(filesDir: String, id: String?, title: String?, createdAt: String?, channelId: String?, channelLogin: String?, channelName: String?, channelImage: String?, thumbnail: String?, gameId: String?, gameSlug: String?, gameName: String?, downloadPath: String, quality: String, downloadChat: Boolean, downloadChatEmotes: Boolean, wifiOnly: Boolean) {
-        viewModel.downloadStream(prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP), filesDir, id, title, createdAt, channelId, channelLogin, channelName, channelImage, thumbnail, gameId, gameSlug, gameName, downloadPath, quality, downloadChat, downloadChatEmotes, wifiOnly)
-    }
-
-    fun downloadVideo(filesDir: String, id: String?, title: String?, createdAt: String?, type: String?, channelId: String?, channelLogin: String?, channelName: String?, channelImage: String?, thumbnail: String?, gameId: String?, gameSlug: String?, gameName: String?, url: String, downloadPath: String, quality: String, from: Long, to: Long, downloadChat: Boolean, downloadChatEmotes: Boolean, playlistToFile: Boolean, wifiOnly: Boolean) {
-        viewModel.downloadVideo(prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP), filesDir, id, title, createdAt, type, channelId, channelLogin, channelName, channelImage, thumbnail, gameId, gameSlug, gameName, url, downloadPath, quality, from, to, downloadChat, downloadChatEmotes, playlistToFile, wifiOnly)
-    }
-
-    fun downloadClip(filesDir: String, clipId: String?, title: String?, createdAt: String?, durationSeconds: Int?, videoId: String?, videoOffsetSeconds: Int?, videoCreatedAt: String?, channelId: String?, channelLogin: String?, channelName: String?, channelImage: String?, thumbnail: String?, gameId: String?, gameSlug: String?, gameName: String?, url: String, downloadPath: String, quality: String, downloadChat: Boolean, downloadChatEmotes: Boolean, wifiOnly: Boolean) {
-        viewModel.downloadClip(prefs.getString(C.NETWORK_LIBRARY, C.OKHTTP), filesDir, clipId, title, createdAt, durationSeconds, videoId, videoOffsetSeconds, videoCreatedAt, channelId, channelLogin, channelName, channelImage, thumbnail, gameId, gameSlug, gameName, url, downloadPath, quality, downloadChat, downloadChatEmotes, wifiOnly)
     }
 
     fun popFragment() {
