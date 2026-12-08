@@ -193,8 +193,6 @@ object C {
     const val PLAYER_AD_FILTER_PROXY = "player_ad_filter_proxy"
     const val PLAYER_AD_FILTER_CONFIG_URL = "player_ad_filter_config_url"
     const val PLAYER_AD_FILTER_METHOD = "player_ad_filter_method"
-    const val AD_FILTER_METHOD_CONSENSUS = "consensus"
-    const val AD_FILTER_METHOD_CLASSIC = "classic"
     const val PLAYER_STREAM_HEADERS = "player_stream_headers"
     const val PLAYER_SHOW_UPTIME = "player_show_uptime"
     const val ANIMATED_EMOTES = "animatedGifEmotes"

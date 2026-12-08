@@ -68,6 +68,10 @@ import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
+import com.github.andreyasadchy.xtra.player.adblock.AdBlockMethod
+import com.github.andreyasadchy.xtra.player.adblock.AdBlockerHost
+import com.github.andreyasadchy.xtra.player.adblock.AdBlockerOptions
+import com.github.andreyasadchy.xtra.player.adblock.AdBlockers
 import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
 import com.github.andreyasadchy.xtra.player.adblock.TwitchPlaylist
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
@@ -893,56 +897,34 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    /**
-     * The ad blocker for a live stream: by default the consensus method ([ConsensusAdBlocker]),
-     * or the classic one ([TwitchAdFilter]) if chosen in the settings.
-     */
+    /** The ad blocker for a live stream, with the method chosen in the settings. */
     private fun createAdFilter(channelLogin: String): PlaylistFilter {
-        val method = prefs().getString(C.PLAYER_AD_FILTER_METHOD, C.AD_FILTER_METHOD_CONSENSUS)
-        return if (method == C.AD_FILTER_METHOD_CLASSIC) createClassicAdFilter(channelLogin) else createConsensusAdBlocker(channelLogin)
-    }
-
-    private fun createConsensusAdBlocker(channelLogin: String): ConsensusAdBlocker {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
-        val config = AdFilterConfigStore.current
-        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
-        AdFilterLog.log("stream started: $channelLogin (consensus ad blocking)")
-        return ConsensusAdBlocker(
-            fetchText = { url ->
-                try {
-                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (response.isSuccessful) response.body.string() else null
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            },
-            loadStandbyMasterUrl = { playerType, platform ->
-                runBlocking {
-                    loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType)
-                        ?: loadStreamPlaylistUrlFor(channelLogin, platform, playerType)
-                }
-            },
-            onAdBreak = { ads ->
-                if (ads) {
-                    lifecycleScope.launch {
-                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
-                    }
-                }
-            },
-            settings = ConsensusAdBlocker.Settings(
-                standbyTypes = config.consensusStandbyTypes,
-                spareTypes = config.consensusSpareTypes,
-                fetchBudgetMs = config.consensusFetchBudgetMs,
-                maxWaitMs = config.consensusMaxWaitMs,
-                extraSignifiers = config.adSignifiers,
+        return AdBlockers.create(
+            channelLogin = channelLogin,
+            options = AdBlockerOptions(
+                method = AdBlockMethod.fromPref(prefs().getString(C.PLAYER_AD_FILTER_METHOD, null)),
+                archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true),
+                proxyTemplate = prefs().getString(C.PLAYER_AD_FILTER_PROXY, null),
             ),
-            log = AdFilterLog::log,
-            loadArchiveMasterUrl = if (archiveFill) ({ runBlocking { loadArchiveMasterUrl(channelLogin) } }) else null,
-            // Only while every session has an ad; "$channel" in the address is the channel's login
-            loadProxyMasterUrl = prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }?.let { proxy ->
-                { proxy.replace("\$channel", channelLogin.lowercase()) }
-            },
+            config = AdFilterConfigStore.current,
+            host = AdBlockerHost(
+                httpClient = xtraModule.okHttpClient.value,
+                loadSignedOutMasterUrl = { playerType, platform ->
+                    runBlocking { loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType) }
+                },
+                loadMasterUrl = { playerType, platform ->
+                    runBlocking { loadStreamPlaylistUrlFor(channelLogin, platform, playerType) }
+                },
+                loadArchiveMasterUrl = { runBlocking { loadArchiveMasterUrl(channelLogin) } },
+                onAdBreak = { ads ->
+                    if (ads) {
+                        lifecycleScope.launch {
+                            serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
+                        }
+                    }
+                },
+                log = AdFilterLog::log,
+            ),
         )
     }
 
@@ -954,41 +936,6 @@ class ExoPlayerService : BasePlaybackService() {
     private suspend fun loadSignedOutStreamPlaylistUrl(channelLogin: String, platform: String, playerType: String): String? {
         val headers = mapOf(C.HEADER_CLIENT_ID to (prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID))
         return loadStreamPlaylistUrlWith(headers, channelLogin, platform, playerType)
-    }
-
-    private fun createClassicAdFilter(channelLogin: String): TwitchAdFilter {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
-        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
-        AdFilterLog.log("stream started: $channelLogin")
-        return TwitchAdFilter(
-            fetchText = { url ->
-                try {
-                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (response.isSuccessful) response.body.string() else null
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            },
-            loadBackupMasterUrl = { platform, playerType ->
-                runBlocking { loadStreamPlaylistUrlFor(channelLogin, platform, playerType) }
-            },
-            onAdBreak = { ads ->
-                if (ads) {
-                    lifecycleScope.launch {
-                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
-                    }
-                }
-            },
-            config = AdFilterConfigStore.current.let { if (archiveFill) it else it.copy(archiveFill = false) },
-            loadArchiveMasterUrl = { runBlocking { loadArchiveMasterUrl(channelLogin) } },
-            log = AdFilterLog::log,
-            // Only during ad breaks with nothing ad-free; "$channel" in the address is the channel's login
-            loadProxyMasterUrl = {
-                prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }
-                    ?.replace("\$channel", channelLogin.lowercase())
-            },
-        )
     }
 
     /**
