@@ -58,7 +58,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentPlayerBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
-import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
@@ -68,7 +67,6 @@ import com.github.andreyasadchy.xtra.ui.common.RadioButtonDialogFragment
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
-import com.github.andreyasadchy.xtra.ui.main.TvFollowedStreams
 import com.github.andreyasadchy.xtra.ui.player.PlayerViewModel.Companion.PlayerViewModelFactory
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
@@ -176,43 +174,17 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     /** The channel ID of the live stream being played, or null if this isn't a live stream. */
     open fun liveStreamChannelId(): String? = null
 
-    /** The display mode the TV was in before matching a stream's frame rate, or 0 if unchanged. */
-    private var displayModeChanged = false
+    private val frameRateMatcher = FrameRateMatcher()
 
-    /**
-     * Switches the TV's refresh rate to one the stream's frame rate divides evenly (e.g. 50 Hz for
-     * a 50 fps stream, 60 Hz for 30 or 60 fps), at the same resolution, so frames aren't shown for
-     * uneven times (judder). Nothing changes if the current rate already fits or none fits.
-     */
+    /** Matches the TV's refresh rate to the stream (see [FrameRateMatcher]), if turned on. */
     protected fun matchFrameRate(frameRate: Float) {
         // The player can report this while the screen is gone (playing on in the background)
         val context = context ?: return
-        if (!isTvDevice || frameRate < 10f || !context.prefs().getBoolean(C.PLAYER_MATCH_FRAME_RATE, true)) return
-        val activity = activity ?: return
-        val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.display else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay) ?: return
-        val current = display.mode
-        fun fits(refreshRate: Float): Boolean {
-            val multiple = refreshRate / frameRate
-            return multiple >= 0.99f && kotlin.math.abs(multiple - kotlin.math.round(multiple)) < 0.01f
-        }
-        if (fits(current.refreshRate)) return
-        val best = display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && fits(it.refreshRate) }
-            // Prefer 48-61 Hz (smooth menus, every TV handles it), then the lowest that fits
-            .minByOrNull { if (it.refreshRate in 47.9f..61f) it.refreshRate - 1000f else it.refreshRate }
-            ?: return
-        activity.window.attributes = activity.window.attributes.apply { preferredDisplayModeId = best.modeId }
-        displayModeChanged = true
+        if (!isTvDevice || !context.prefs().getBoolean(C.PLAYER_MATCH_FRAME_RATE, true)) return
+        frameRateMatcher.match(activity ?: return, frameRate)
     }
 
-    /** Gives the display mode back to the system when the player closes. */
-    private fun resetFrameRate() {
-        if (!displayModeChanged) return
-        displayModeChanged = false
-        activity?.window?.let { window ->
-            window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
-        }
-    }
+    private fun resetFrameRate() = frameRateMatcher.reset(activity)
 
     /**
      * Gets the followed channels before and after this one ready for Channel up / down: the list
@@ -225,16 +197,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             delay(5_000L.milliseconds)
             val channelId = liveStreamChannelId() ?: return@launch
             val context = context ?: return@launch
-            val streams = followedStreamsCache?.takeIf { SystemClock.elapsedRealtime() - it.first < 60_000 }?.second
-                ?: TvFollowedStreams.load(context).also { followedStreamsCache = SystemClock.elapsedRealtime() to it }
-            if (streams.size < 2) return@launch
-            val index = streams.indexOfFirst { it.channelId == channelId }
-            val neighbours = if (index == -1) {
-                listOf(streams.first(), streams.last())
-            } else {
-                listOf(streams[(index + 1).mod(streams.size)], streams[(index - 1).mod(streams.size)])
-            }
-            neighbours.distinctBy { it.channelId }.forEach { stream ->
+            val streams = FollowedChannelSwitcher.liveFollowed(context)
+            FollowedChannelSwitcher.neighbours(streams) { it.channelId == channelId }.forEach { stream ->
                 stream.channelLogin?.let { prefetchStream(it) }
             }
         }
@@ -1940,17 +1904,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val context = context ?: return@launch
-                val cached = followedStreamsCache?.takeIf { SystemClock.elapsedRealtime() - it.first < 60_000 }?.second
-                val streams = cached ?: TvFollowedStreams.load(context).also {
-                    followedStreamsCache = SystemClock.elapsedRealtime() to it
-                }
-                val index = streams.indexOfFirst { it.channelId == currentChannelId }
-                val next = when {
-                    streams.isEmpty() -> null
-                    index == -1 -> if (step > 0) streams.first() else streams.last()
-                    streams.size == 1 -> null
-                    else -> streams[(index + step).mod(streams.size)]
-                }
+                val streams = FollowedChannelSwitcher.liveFollowed(context)
+                val next = FollowedChannelSwitcher.next(streams, { it.channelId == currentChannelId }, step)
                 if (next != null) {
                     Toast.makeText(context, next.channelName ?: next.channelLogin, Toast.LENGTH_SHORT).show()
                     (activity as? MainActivity)?.startStream(next)
@@ -2543,7 +2498,5 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         private const val REQUEST_CODE_SPEED = 1
         const val KEY_OFFLINE = "offline"
 
-        // Followed live channels for remote channel up/down, kept briefly across player instances
-        private var followedStreamsCache: Pair<Long, List<Stream>>? = null
     }
 }
