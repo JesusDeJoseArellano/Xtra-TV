@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.player.adfilter
 
+import com.github.andreyasadchy.xtra.player.adblock.StreamVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -454,7 +455,7 @@ class TwitchAdFilterTest {
 
     @Test
     fun backupsKeepACodecTheDeviceIsAlreadyDecoding() {
-        fun v(name: String, res: String, codecs: String) = TwitchAdFilter.Variant(name, 1, res, "60.000", res.split('x').let { it[0].toInt() * it[1].toInt() }, "https://v/$name", codecs)
+        fun v(name: String, res: String, codecs: String) = StreamVariant(name, 1, res, "60.000", codecs, "https://v/$name")
         val hevc1440 = v("1440p60", "2560x1440", "hvc1.1.2.L150,mp4a.40.2")
         val avc1080 = v("1080p60", "1920x1080", "avc1.64002A,mp4a.40.2")
         val hevc1080 = v("1080p60hevc", "1920x1080", "hvc1.1.2.L123,mp4a.40.2")
@@ -466,7 +467,7 @@ class TwitchAdFilterTest {
         // ...else H.264, which every device decodes, rather than AV1.
         assertEquals(avc1080, TwitchAdFilter.pickVariant(listOf(av1720, avc1080), hevc1440))
         // Codecs are read from the multivariant playlist.
-        assertEquals("avc", TwitchAdFilter.parseVariants(master("720p60" to primary720), primaryMasterUrl).single().videoCodec)
+        assertEquals("avc", StreamVariant.parse(master("720p60" to primary720), primaryMasterUrl).single().codecFamily)
     }
 
     @Test
@@ -570,7 +571,7 @@ class TwitchAdFilterTest {
 
     @Test
     fun parsesVariantAttributes() {
-        val variants = TwitchAdFilter.parseVariants(master("chunked" to "https://a/1.m3u8", "480p30" to "https://a/2.m3u8"), primaryMasterUrl)
+        val variants = StreamVariant.parse(master("chunked" to "https://a/1.m3u8", "480p30" to "https://a/2.m3u8"), primaryMasterUrl)
         assertEquals(listOf("chunked", "480p30"), variants.map { it.name })
         assertEquals(1280 * 720, variants[0].pixels)
         assertEquals(3000000L, variants[0].bandwidth)

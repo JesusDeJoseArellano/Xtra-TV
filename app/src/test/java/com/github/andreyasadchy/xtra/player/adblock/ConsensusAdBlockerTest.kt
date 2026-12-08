@@ -754,7 +754,7 @@ class ConsensusAdBlockerTest {
 
     @Test
     fun matchingQualities() {
-        val variants = ConsensusAdBlocker.parseVariants(
+        val variants = StreamVariant.parse(
             "#EXTM3U\n" +
                     "#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=2560x1440,CODECS=\"hev1.1.6.L150.B0,mp4a.40.2\",VIDEO=\"1440p60\",FRAME-RATE=60.000\nhevc.m3u8\n" +
                     "#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,CODECS=\"avc1.64002A,mp4a.40.2\",VIDEO=\"1080p60\",FRAME-RATE=60.000\n1080p60.m3u8\n" +
@@ -763,7 +763,7 @@ class ConsensusAdBlockerTest {
             "https://standby.example/x/master.m3u8",
         )
         fun target(name: String, resolution: String?, codecs: String, fps: String? = "60.000") =
-            ConsensusAdBlocker.Variant(name, 6_000_000, resolution, fps, codecs, "https://primary/$name.m3u8")
+            StreamVariant(name, 6_000_000, resolution, fps, codecs, "https://primary/$name.m3u8")
         assertEquals("1080p60", ConsensusAdBlocker.pickVariant(variants, target("1080p60", "1920x1080", "avc1.64002A"))!!.name)
         // An H.264 viewer is never switched to HEVC, even at the same resolution.
         assertEquals("1080p60", ConsensusAdBlocker.pickVariant(variants, target("chunked", "2560x1440", "avc1.64002A"))!!.name)

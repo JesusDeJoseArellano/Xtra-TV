@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.player.adfilter
 
+import com.github.andreyasadchy.xtra.player.adblock.StreamVariant
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorCompletionService
@@ -95,19 +96,6 @@ class TwitchAdFilter(
         clock: () -> Long = { System.nanoTime() / 1_000_000 },
     ) : this(fetchText, loadBackupMasterUrl, onAdBreak, AdFilterConfig.DEFAULT.copy(searchBudgetMs = searchBudgetMs), clock = clock)
 
-    class Variant(
-        val name: String,
-        val bandwidth: Long,
-        val resolution: String?,
-        val frameRate: String?,
-        val pixels: Int,
-        val url: String,
-        val codecs: String? = null,
-    ) {
-        /** "avc", "hevc" or "av1", from CODECS; null if unknown. */
-        val videoCodec: String? get() = videoCodecFamily(codecs)
-    }
-
     /** What a media playlist holds: whether it has ads, how many ad segments, and how many live segments end it. */
     class PlaylistInfo(val ads: Boolean, val adSegments: Int, val liveTail: Int, private val minLiveTail: Int = AdFilterConfig.DEFAULT.minLiveTail) {
         /** No ads, or the ads are behind at least [AdFilterConfig.minLiveTail] live segments at the end. */
@@ -117,7 +105,7 @@ class TwitchAdFilter(
     private class Clean(val text: String, val url: String, val source: String, val exact: Boolean, val adsPresent: Boolean, val label: String)
 
     /** A backup player type's multivariant playlist, i.e. its access token (viewer session). */
-    private class Session(val variants: List<Variant>, val createdAt: Long) {
+    private class Session(val variants: List<StreamVariant>, val createdAt: Long) {
         /** Since when its stream has had ads, or null while it's ad-free. */
         @Volatile
         var adSince: Long? = null
@@ -135,7 +123,7 @@ class TwitchAdFilter(
     private val createdAt = clock()
 
     @Volatile
-    private var primary: List<Variant> = emptyList()
+    private var primary: List<StreamVariant> = emptyList()
 
     /** Sessions of the backup types, by [id]. */
     private val sessions = ConcurrentHashMap<String, Session>()
@@ -163,7 +151,7 @@ class TwitchAdFilter(
 
     /** The live archive's variants, once found. */
     @Volatile
-    private var archive: List<Variant>? = null
+    private var archive: List<StreamVariant>? = null
 
     @Volatile
     private var archiveRetryAt = 0L
@@ -171,7 +159,7 @@ class TwitchAdFilter(
 
     /** The ad break proxy's variants and when they were loaded. */
     @Volatile
-    private var proxyVariants: Pair<Long, List<Variant>>? = null
+    private var proxyVariants: Pair<Long, List<StreamVariant>>? = null
 
     @Volatile
     private var proxyRetryAt = 0L
@@ -181,7 +169,7 @@ class TwitchAdFilter(
     private var broadcastStartMs: Long? = null
 
     override fun onMultivariantPlaylist(text: String, url: String) {
-        primary = parseVariants(text, url)
+        primary = StreamVariant.parse(text, url)
     }
 
     override fun onMediaPlaylist(text: String, url: String): String {
@@ -311,7 +299,7 @@ class TwitchAdFilter(
     }
 
     /** Starts a backup search for this quality unless one is already running. */
-    private fun startSearch(key: String, target: Variant?, preroll: Boolean): Future<Clean?>? {
+    private fun startSearch(key: String, target: StreamVariant?, preroll: Boolean): Future<Clean?>? {
         return searches.compute(key) { _, running ->
             running?.takeUnless { it.isDone } ?: searchPool.submit(Callable { searchBackups(target, preroll) })
         }
@@ -322,7 +310,7 @@ class TwitchAdFilter(
      * budget. A search that runs longer keeps going in the background; the next refresh starts a
      * new one, which is quick because the sessions and the working backup are known by then.
      */
-    private fun cleanPlaylist(key: String, target: Variant?, preroll: Boolean): Clean? {
+    private fun cleanPlaylist(key: String, target: StreamVariant?, preroll: Boolean): Clean? {
         val search = startSearch(key, target, preroll) ?: return null
         return try {
             search.get(config.searchBudgetMs, TimeUnit.MILLISECONDS)
@@ -338,7 +326,7 @@ class TwitchAdFilter(
      * best playable one: same quality first, then without ads at all, then the order of the types
      * (a lower quality beats cutting out ads, which leaves the player waiting with nothing to play).
      */
-    private fun searchBackups(target: Variant?, preroll: Boolean): Clean? {
+    private fun searchBackups(target: StreamVariant?, preroll: Boolean): Clean? {
         val types = backupTypes(preroll)
         val found = mutableListOf<Clean>()
         val good = lastGoodType?.let { good -> types.find { id(it) == good } }
@@ -378,7 +366,7 @@ class TwitchAdFilter(
      * The backup's playlist if its newest segments are live. An ad-laden session is kept (see the
      * class description) until it has had ads for longer than its hold time.
      */
-    private fun tryBackup(entry: Pair<String, String>, target: Variant?): Clean? {
+    private fun tryBackup(entry: Pair<String, String>, target: StreamVariant?): Clean? {
         val id = id(entry)
         val session = sessions[id]?.takeIf { now() - it.createdAt < SESSION_MAX_AGE_MS }
             ?: newSession(entry)
@@ -415,7 +403,7 @@ class TwitchAdFilter(
         if (now() < (retryAt[id] ?: 0L)) return null
         val (playerType, platform) = entry
         val variants = loadBackupMasterUrl(platform, playerType)?.let { masterUrl ->
-            fetchText(masterUrl)?.let { parseVariants(it, masterUrl) }
+            fetchText(masterUrl)?.let { StreamVariant.parse(it, masterUrl) }
         }?.takeIf { it.isNotEmpty() }
         if (variants == null) {
             retryAt[id] = now() + FRESH_RETRY_MS
@@ -438,13 +426,13 @@ class TwitchAdFilter(
      * The stream through the ad break proxy, if one is set and its newest segments are live.
      * Waits at most the search budget; a proxy that fails is asked again after [PROXY_RETRY_MS].
      */
-    private fun proxyPlaylist(target: Variant?): Clean? {
+    private fun proxyPlaylist(target: StreamVariant?): Clean? {
         if (now() < proxyRetryAt) return null
         val masterUrl = loadProxyMasterUrl() ?: return null
         val result = try {
             searchPool.submit(Callable {
                 val variants = proxyVariants?.takeIf { now() - it.first < SESSION_MAX_AGE_MS / 2 }?.second
-                    ?: fetchText(masterUrl)?.let { parseVariants(it, masterUrl) }?.takeIf { it.isNotEmpty() }?.also { proxyVariants = now() to it }
+                    ?: fetchText(masterUrl)?.let { StreamVariant.parse(it, masterUrl) }?.takeIf { it.isNotEmpty() }?.also { proxyVariants = now() to it }
                     ?: return@Callable null
                 val pick = pickVariant(variants, target) ?: return@Callable null
                 val text = fetchText(pick.url) ?: return@Callable null
@@ -494,7 +482,7 @@ class TwitchAdFilter(
         searchPool.execute {
             try {
                 val masterUrl = loadArchiveMasterUrl()
-                val variants = masterUrl?.let { url -> fetchText(url)?.let { parseVariants(it, url) } }?.takeIf { it.isNotEmpty() }
+                val variants = masterUrl?.let { url -> fetchText(url)?.let { StreamVariant.parse(it, url) } }?.takeIf { it.isNotEmpty() }
                 if (variants != null) {
                     archive = variants
                     log("archive: found (${variants.joinToString(" ") { it.name.ifEmpty { it.resolution ?: "?" } }})")
@@ -516,7 +504,7 @@ class TwitchAdFilter(
      * only what comes after what was already played. Waits for the archive playlist at most the
      * search budget.
      */
-    private fun archivePlaylist(target: Variant?, liveText: String): Clean? {
+    private fun archivePlaylist(target: StreamVariant?, liveText: String): Clean? {
         val variants = archive ?: return null
         val start = broadcastStartMs ?: return null
         val pick = pickVariant(variants, target) ?: return null
@@ -576,7 +564,7 @@ class TwitchAdFilter(
         return end
     }
 
-    private fun isSameQuality(pick: Variant, target: Variant?): Boolean {
+    private fun isSameQuality(pick: StreamVariant, target: StreamVariant?): Boolean {
         if (target == null) return true
         return (target.name.isNotEmpty() && pick.name == target.name) ||
                 (target.resolution != null && pick.resolution == target.resolution)
@@ -646,19 +634,6 @@ class TwitchAdFilter(
             return PlaylistInfo(marker || adSegments > 0, adSegments, liveTail, config.minLiveTail)
         }
 
-        fun videoCodecFamily(codecs: String?): String? {
-            codecs ?: return null
-            for (codec in codecs.split(',')) {
-                val c = codec.trim().lowercase()
-                when {
-                    c.startsWith("avc1") || c.startsWith("avc3") -> return "avc"
-                    c.startsWith("hvc1") || c.startsWith("hev1") -> return "hevc"
-                    c.startsWith("av01") -> return "av1"
-                }
-            }
-            return null
-        }
-
         /**
          * Same name, else same resolution (and frame rate if possible), else the closest resolution;
          * only among variants in the codec being played (the device is decoding it already), or if
@@ -666,13 +641,13 @@ class TwitchAdFilter(
          * a 1080p H.264 backup rather than a codec the TV may not have, and an H.264 stream never
          * switches to HEVC or AV1 mid-stream.
          */
-        fun pickVariant(variants: List<Variant>, target: Variant?): Variant? {
+        fun pickVariant(variants: List<StreamVariant>, target: StreamVariant?): StreamVariant? {
             val video = variants.filter { !it.name.startsWith("audio", true) }.ifEmpty { variants }
             if (target == null) return video.firstOrNull()
-            val family = target.videoCodec
+            val family = target.codecFamily
             val list = if (family == null) video else {
-                video.filter { it.videoCodec == null || it.videoCodec == family }
-                    .ifEmpty { video.filter { it.videoCodec == null || it.videoCodec == "avc" } }
+                video.filter { it.codecFamily == null || it.codecFamily == family }
+                    .ifEmpty { video.filter { it.codecFamily == null || it.codecFamily == "avc" } }
                     .ifEmpty { video }
             }
             if (target.name.isNotEmpty()) {
@@ -689,44 +664,5 @@ class TwitchAdFilter(
             }
         }
 
-        fun parseVariants(text: String, baseUrl: String): List<Variant> {
-            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val result = mutableListOf<Variant>()
-            lines.forEachIndexed { index, line ->
-                if (line.startsWith("#EXT-X-STREAM-INF:")) {
-                    val uri = lines.getOrNull(index + 1)?.takeUnless { it.startsWith("#") } ?: return@forEachIndexed
-                    val resolution = attribute("RESOLUTION", line)
-                    val size = resolution?.split('x')
-                    val pixels = if (size?.size == 2) {
-                        (size[0].toIntOrNull() ?: 0) * (size[1].toIntOrNull() ?: 0)
-                    } else 0
-                    result.add(Variant(
-                        name = attribute("VIDEO", line).orEmpty(),
-                        bandwidth = attribute("BANDWIDTH", line)?.toLongOrNull() ?: 0L,
-                        resolution = resolution,
-                        frameRate = attribute("FRAME-RATE", line),
-                        pixels = pixels,
-                        url = PlaylistStitcher.resolve(baseUrl, uri),
-                        codecs = attribute("CODECS", line),
-                    ))
-                }
-            }
-            return result
-        }
-
-        fun attribute(key: String, line: String): String? {
-            for (needle in listOf(":$key=", ",$key=")) {
-                val start = line.indexOf(needle)
-                if (start == -1) continue
-                val rest = line.substring(start + needle.length)
-                return if (rest.startsWith('"')) {
-                    val end = rest.indexOf('"', 1)
-                    if (end == -1) null else rest.substring(1, end)
-                } else {
-                    rest.substringBefore(',')
-                }
-            }
-            return null
-        }
     }
 }

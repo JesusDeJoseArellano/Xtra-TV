@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.player
 
+import com.github.andreyasadchy.xtra.player.adblock.StreamVariant
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.Player
@@ -76,12 +77,12 @@ class LiveStreamSessions(
             null
         }
         withTimeoutOrNull(6_000L) {
-            val liveVariant = fetch(masterUrl)?.let { ConsensusAdBlocker.parseVariants(it, masterUrl) }
+            val liveVariant = fetch(masterUrl)?.let { StreamVariant.parse(it, masterUrl) }
                 ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
             val live = fetch(liveVariant.url)?.let { TwitchPlaylist.parse(it, liveVariant.url) } ?: return@withTimeoutOrNull null
             val liveEnd = (live.elapsedSecs ?: return@withTimeoutOrNull null) + live.segments.sumOf { it.durationSec }
             val archiveUrl = loadArchiveMasterUrl(channelLogin) ?: return@withTimeoutOrNull null
-            val archiveVariant = fetch(archiveUrl)?.let { ConsensusAdBlocker.parseVariants(it, archiveUrl) }
+            val archiveVariant = fetch(archiveUrl)?.let { StreamVariant.parse(it, archiveUrl) }
                 ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
             val recorded = fetch(archiveVariant.url)?.let { ConsensusAdBlocker.parseArchive(it, archiveVariant.url) }?.lastOrNull()
                 ?: return@withTimeoutOrNull null
@@ -246,7 +247,7 @@ class LiveStreamSessions(
                     val url = prefetchedUrls?.get(attempt) ?: startUrl(channelLogin, attempt)
                     if (url != null) {
                         working[index] = url
-                        val media = fetch(url)?.let { master -> TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url }?.let { fetch(it) }
+                        val media = fetch(url)?.let { master -> StreamVariant.parse(master, url).firstOrNull()?.url }?.let { fetch(it) }
                         adFree = media != null && !TwitchAdFilter.analyze(media, AdFilterConfigStore.current).ads
                     }
                 } catch (e: Exception) {

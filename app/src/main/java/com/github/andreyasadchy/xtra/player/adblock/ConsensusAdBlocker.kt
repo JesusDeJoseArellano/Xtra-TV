@@ -72,20 +72,6 @@ class ConsensusAdBlocker(
         val extraSignifiers: List<String> = emptyList(),
     )
 
-    class Variant(
-        val name: String,
-        val bandwidth: Long,
-        val resolution: String?,
-        val frameRate: String?,
-        val codecs: String?,
-        val url: String,
-    ) {
-        val pixels: Int = resolution?.split('x')?.takeIf { it.size == 2 }?.let { (w, h) -> (w.toIntOrNull() ?: 0) * (h.toIntOrNull() ?: 0) } ?: 0
-        val codecFamily: String? = codecFamily(codecs)
-        /** Identifies the quality across sessions: name and codec (an H.264 and an HEVC variant can share a name). */
-        val key: String get() = name.ifEmpty { resolution ?: url.substringBefore('?') } + "/" + (codecFamily ?: "")
-    }
-
     /** One quality of one session: its numbering, latest playlist and refresh in flight. */
     private class Track {
         val sequencer = LiveSequencer()
@@ -102,7 +88,7 @@ class ConsensusAdBlocker(
         val id: String = "$playerType-$platform",
         val loadMasterUrl: () -> String? = { loadStandbyMasterUrl(playerType, platform) },
     ) {
-        @Volatile var variants: List<Variant>? = null
+        @Volatile var variants: List<StreamVariant>? = null
         @Volatile var loading: Future<*>? = null
         var retryAtMs = 0L
         var attempts = 0
@@ -124,7 +110,7 @@ class ConsensusAdBlocker(
     private val archiveEnabled = loadArchiveMasterUrl != null
 
     @Volatile
-    private var primaryVariants: List<Variant> = emptyList()
+    private var primaryVariants: List<StreamVariant> = emptyList()
     private val primaryTracks = HashMap<String, Track>()
     private val standbys = ArrayList<Standby>()
     /** Spares to add, in order, while every session has an ad. */
@@ -136,7 +122,7 @@ class ConsensusAdBlocker(
     private var allAdsSinceMs: Long? = null
     private var lastAllAdsMs: Long? = null
     /** The broadcast's recording: its variants, and its playlist by quality. */
-    @Volatile private var archiveVariants: List<Variant>? = null
+    @Volatile private var archiveVariants: List<StreamVariant>? = null
     private var archiveLoading: Future<*>? = null
     private var archiveRetryAtMs = 0L
     private val archiveTracks = HashMap<String, Pair<List<ConsensusTimeline.ArchiveSegment>?, Future<*>?>>()
@@ -165,7 +151,7 @@ class ConsensusAdBlocker(
     }
 
     override fun onMultivariantPlaylist(text: String, url: String) {
-        primaryVariants = parseVariants(text, url)
+        primaryVariants = StreamVariant.parse(text, url)
         synchronized(lock) {
             startStandbys(clock())
         }
@@ -251,7 +237,7 @@ class ConsensusAdBlocker(
                 } catch (e: Exception) {
                     null
                 }
-                val variants = masterUrl?.let { fetchText(it) }?.let { parseVariants(it, masterUrl) }?.takeIf { it.isNotEmpty() }
+                val variants = masterUrl?.let { fetchText(it) }?.let { StreamVariant.parse(it, masterUrl) }?.takeIf { it.isNotEmpty() }
                 synchronized(lock) {
                     if (variants == null) {
                         standby.reset(clock(), if (masterUrl == null) "no access token" else "playlist failed")
@@ -266,7 +252,7 @@ class ConsensusAdBlocker(
     }
 
     /** Starts loading a standby's playlist for this quality; the future to wait for, if one was started or is running. */
-    private fun refresh(standby: Standby, key: String, target: Variant?): Future<*>? {
+    private fun refresh(standby: Standby, key: String, target: StreamVariant?): Future<*>? {
         val variants = standby.variants ?: return null
         val track = standby.tracks.getOrPut(key) { Track() }
         track.inFlight?.takeIf { !it.isDone }?.let { return it }
@@ -330,7 +316,7 @@ class ConsensusAdBlocker(
             } catch (e: Exception) {
                 null
             }
-            val variants = masterUrl?.let { fetchText(it) }?.let { parseVariants(it, masterUrl) }?.takeIf { it.isNotEmpty() }
+            val variants = masterUrl?.let { fetchText(it) }?.let { StreamVariant.parse(it, masterUrl) }?.takeIf { it.isNotEmpty() }
             synchronized(lock) {
                 if (variants == null) {
                     archiveRetryAtMs = clock() + ARCHIVE_RETRY_MS
@@ -344,7 +330,7 @@ class ConsensusAdBlocker(
     }
 
     /** Starts loading the recording's playlist for this quality; the future to wait for. */
-    private fun refreshArchive(key: String, target: Variant?): Future<*>? {
+    private fun refreshArchive(key: String, target: StreamVariant?): Future<*>? {
         val variants = archiveVariants ?: return archiveLoading?.takeIf { !it.isDone }
         val (segments, inFlight) = archiveTracks[key] ?: (null to null)
         inFlight?.takeIf { !it.isDone }?.let { return it }
@@ -409,19 +395,6 @@ class ConsensusAdBlocker(
             Thread(runnable, "ConsensusAdBlocker").apply { isDaemon = true }
         }
 
-        fun codecFamily(codecs: String?): String? {
-            codecs ?: return null
-            for (codec in codecs.split(',')) {
-                val c = codec.trim().lowercase()
-                when {
-                    c.startsWith("avc1") || c.startsWith("avc3") -> return "avc"
-                    c.startsWith("hvc1") || c.startsWith("hev1") -> return "hevc"
-                    c.startsWith("av01") -> return "av1"
-                }
-            }
-            return null
-        }
-
         /**
          * A recording's media playlist: each segment with its start in seconds since the broadcast
          * started (Twitch's `ELAPSED-SECS` for the first, if given, then the durations).
@@ -434,28 +407,8 @@ class ConsensusAdBlocker(
             }
         }
 
-        fun parseVariants(text: String, baseUrl: String): List<Variant> {
-            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val result = ArrayList<Variant>()
-            lines.forEachIndexed { index, line ->
-                if (!line.startsWith("#EXT-X-STREAM-INF:")) return@forEachIndexed
-                val uri = lines.getOrNull(index + 1)?.takeUnless { it.startsWith("#") } ?: return@forEachIndexed
-                result.add(
-                    Variant(
-                        name = TwitchPlaylist.attribute(line, "VIDEO").orEmpty(),
-                        bandwidth = TwitchPlaylist.attribute(line, "BANDWIDTH")?.toLongOrNull() ?: 0L,
-                        resolution = TwitchPlaylist.attribute(line, "RESOLUTION"),
-                        frameRate = TwitchPlaylist.attribute(line, "FRAME-RATE"),
-                        codecs = TwitchPlaylist.attribute(line, "CODECS"),
-                        url = TwitchPlaylist.resolve(baseUrl, uri),
-                    )
-                )
-            }
-            return result
-        }
-
         /** Same quality: same name, or same resolution and frame rate. */
-        fun isSameQuality(pick: Variant, target: Variant?): Boolean {
+        fun isSameQuality(pick: StreamVariant, target: StreamVariant?): Boolean {
             if (target == null) return true
             return (target.name.isNotEmpty() && pick.name == target.name) ||
                     (target.resolution != null && pick.resolution == target.resolution && pick.frameRate == target.frameRate)
@@ -467,7 +420,7 @@ class ConsensusAdBlocker(
          * (or H.264, which every device decodes), so the TV is never switched to a codec it may not
          * have. Audio only is matched only with audio only.
          */
-        fun pickVariant(variants: List<Variant>, target: Variant?): Variant? {
+        fun pickVariant(variants: List<StreamVariant>, target: StreamVariant?): StreamVariant? {
             if (variants.isEmpty()) return null
             if (target == null) return variants.firstOrNull { !it.name.startsWith("audio", true) } ?: variants.first()
             if (target.name.startsWith("audio", true)) return variants.find { it.name == target.name }
