@@ -19,10 +19,15 @@ android {
             storeFile = file("debug-keystore.jks")
             storePassword = "123456"
         }
-        // Xtra TV release key. The keystore is protected by a long random password, which is
-        // only stored as the XTRA_TV_KEYSTORE_PASSWORD secret (GitHub Actions) or environment variable.
+        // Xtra TV release key. Neither the keystore nor its long random password is in the
+        // repository: GitHub Actions restores app/release-keystore.p12 from the
+        // XTRA_TV_KEYSTORE_BASE64 secret, with the password in XTRA_TV_KEYSTORE_PASSWORD.
+        // To build a release yourself, put the keystore there and set that environment variable.
         val releasePassword = System.getenv("XTRA_TV_KEYSTORE_PASSWORD")
         if (!releasePassword.isNullOrBlank()) {
+            if (!file("release-keystore.p12").exists()) {
+                throw GradleException("XTRA_TV_KEYSTORE_PASSWORD is set but app/release-keystore.p12 is missing")
+            }
             create("release") {
                 keyAlias = "xtratv"
                 keyPassword = releasePassword

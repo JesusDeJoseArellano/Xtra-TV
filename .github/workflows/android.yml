@@ -22,14 +22,18 @@ jobs:
       with:
         fetch-depth: 0
         filter: blob:none
-    - name: Check signing key password
+    - name: Restore signing key
+      # The keystore isn't in the repository: it's the XTRA_TV_KEYSTORE_BASE64 secret
+      # (base64 -w0 release-keystore.p12), and its password is XTRA_TV_KEYSTORE_PASSWORD
       env:
+        XTRA_TV_KEYSTORE_BASE64: ${{ secrets.XTRA_TV_KEYSTORE_BASE64 }}
         XTRA_TV_KEYSTORE_PASSWORD: ${{ secrets.XTRA_TV_KEYSTORE_PASSWORD }}
       run: |
-        if [ -z "$XTRA_TV_KEYSTORE_PASSWORD" ]; then
-          echo "::error::Add the XTRA_TV_KEYSTORE_PASSWORD secret (Settings > Secrets and variables > Actions) so releases are signed with the Xtra TV key."
+        if [ -z "$XTRA_TV_KEYSTORE_BASE64" ] || [ -z "$XTRA_TV_KEYSTORE_PASSWORD" ]; then
+          echo "::error::Add the XTRA_TV_KEYSTORE_BASE64 and XTRA_TV_KEYSTORE_PASSWORD secrets (Settings > Secrets and variables > Actions) so releases are signed with the Xtra TV key."
           exit 1
         fi
+        echo "$XTRA_TV_KEYSTORE_BASE64" | base64 -d > app/release-keystore.p12
     - name: Setup Java
       uses: actions/setup-java@v6
       with:
@@ -49,6 +53,26 @@ jobs:
 
     - name: Rename APK
       run: mv app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/Xtra-TV.apk
+
+    - name: Check it installs as an update
+      # Android only updates an app with an APK signed by the same key. Compares this APK's
+      # signing certificate with the current release's, so a wrong or missing key can never
+      # be published. (After a deliberate key change, remove this step for one release.)
+      run: |
+        apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+        cert() { "$apksigner" verify --print-certs "$1" | grep -m1 'certificate SHA-256 digest'; }
+        new=$(cert app/build/outputs/apk/release/Xtra-TV.apk)
+        echo "This build: $new"
+        if curl -sSfL -o previous.apk "https://github.com/${{ github.repository }}/releases/download/latest/Xtra-TV.apk"; then
+          old=$(cert previous.apk)
+          echo "Current release: $old"
+          if [ "$new" != "$old" ]; then
+            echo "::error::This APK is signed with a different key than the current release, so it wouldn't install as an update."
+            exit 1
+          fi
+        else
+          echo "No current release to compare with"
+        fi
 
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v7
