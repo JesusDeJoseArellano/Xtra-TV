@@ -22,6 +22,7 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - Voice search with the remote's search button, and searches from the Google Assistant
 - A row of your followed channels that are live on the Android TV home screen (classic Android TV launcher; Google TV doesn't show app rows)
 - Larger chat that is read-only by default (the chat input button shows the text box), and 3 columns of streams
+- Auto quality stays at the best quality instead of dropping when the connection seems slow (Settings › Player › Keep Auto quality at the highest)
 
 **Ad blocking for live streams** (Settings › Playback › Block ads, on by default)
 - When a stream opens, Xtra TV picks a Twitch player type that has no ads, which skips most pre-roll ads
@@ -55,6 +56,6 @@ Releases are built by GitHub Actions on every push to `master` and signed with t
 
 ## Credits and license
 
-Based on [Xtra](https://github.com/crackededed/Xtra) by its developers and contributors. The ad blocking is ported from [Xtraios](https://github.com/JesusDeJoseArellano/Xtraios).
+Based on [Xtra](https://github.com/crackededed/Xtra) by its developers and contributors. The ad blocking is ported from [Xtraios](https://github.com/JesusDeJoseArellano/Xtraios), with extra ad markers adapted from [TTV AB](https://github.com/GosuDRM/TTV-AB) (MIT License).
 
 Like Xtra, Xtra TV is licensed under the [GNU Affero General Public License v3.0](LICENSE). The changes made in this fork are listed in its [commit history](https://github.com/JesusDeJoseArellano/Xtra-TV/commits/master).

@@ -3,6 +3,14 @@
 
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:key="player_force_highest_quality"
+        android:summary="@string/force_highest_quality_summary"
+        android:title="@string/force_highest_quality"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="player_lower_quality_on_drops"
         android:summary="@string/lower_quality_on_drops_summary"
         android:title="@string/lower_quality_on_drops"

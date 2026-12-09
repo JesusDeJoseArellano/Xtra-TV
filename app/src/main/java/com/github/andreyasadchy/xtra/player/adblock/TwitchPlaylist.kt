@@ -55,7 +55,9 @@ class TwitchPlaylist(
          * the ad):
          * - the playlist carries the stitched-ad marker and the segment isn't titled `live`;
          * - its title looks like an ad's (`Name|id`);
-         * - it starts inside a declared stitched ad (`START-DATE` + `DURATION`).
+         * - it starts inside a declared stitched ad (`START-DATE` + `DURATION`);
+         * - its URL is an ad segment's ([AdMarkers.isAdUri]).
+         * An `#EXT-X-CUE-OUT` or an ad DATERANGE ([AdMarkers.isAdDateRange]) counts as the marker.
          *
          * @param extraSignifiers more text that marks an ad break, from the remote settings file
          */
@@ -88,6 +90,7 @@ class TwitchPlaylist(
                     line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> pendingPdt = IsoTime.parse(line.substringAfter(':'))
                     line.startsWith("#EXT-X-MAP:") -> map = absoluteUri(line, baseUrl)
                     line.startsWith("#EXT-X-KEY:") -> key = if (attribute(line, "METHOD") == "NONE") null else absoluteUri(line, baseUrl)
+                    line.startsWith("#EXT-X-CUE-OUT") -> marker = true
                     line.startsWith("#EXT-X-DATERANGE:") -> {
                         if (isStitchedAd(line)) {
                             marker = true
@@ -121,7 +124,7 @@ class TwitchPlaylist(
                 val titledAd = if (marker) raw.title != LIVE_TITLE else isAdTitle(raw.title)
                 // 50 ms of slack: the live segment right after an ad starts exactly at the ad's end.
                 val inAdWindow = raw.pdt != null && adWindows.any { (start, end) -> raw.pdt >= start && raw.pdt < end - 50 }
-                Segment(raw.uri, raw.duration, raw.title, raw.pdt, raw.liveSeq, titledAd || isAdTitle(raw.title) || inAdWindow, raw.map, raw.key)
+                Segment(raw.uri, raw.duration, raw.title, raw.pdt, raw.liveSeq, titledAd || isAdTitle(raw.title) || inAdWindow || AdMarkers.isAdUri(raw.uri), raw.map, raw.key)
             }
             return TwitchPlaylist(targetDuration, mediaSequence, segments, marker, endList, elapsed, preroll)
         }
@@ -138,7 +141,8 @@ class TwitchPlaylist(
         fun isStitchedAd(dateRange: String): Boolean {
             return attribute(dateRange, "CLASS") == "twitch-stitched-ad" ||
                     attribute(dateRange, "ID")?.startsWith("stitched-ad-") == true ||
-                    dateRange.contains(",X-TV-TWITCH-AD-") || dateRange.contains(":X-TV-TWITCH-AD-")
+                    dateRange.contains(",X-TV-TWITCH-AD-") || dateRange.contains(":X-TV-TWITCH-AD-") ||
+                    AdMarkers.isAdDateRange(dateRange)
         }
 
         /** An attribute of an HLS tag line, without quotes; null if it isn't there. */
