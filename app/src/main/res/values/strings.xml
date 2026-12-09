@@ -621,6 +621,8 @@
     <string name="quality_cap">Quality limit for this TV</string>
     <string name="quality_cap_none">None</string>
     <string name="quality_cap_set">%1$s (press to remove)</string>
+    <string name="chat_sync_with_video">Keep chat in sync with the video</string>
+    <string name="chat_sync_with_video_summary">Live chat waits until the video catches up, so it doesn\'t spoil what\'s about to happen. Applies the next time chat opens</string>
     <string name="force_highest_quality">Keep Auto quality at the highest</string>
     <string name="force_highest_quality_summary">Auto quality always plays the best quality instead of lowering it when the connection seems slow. The quality limit for this TV below still applies. Turn off if streams keep buffering</string>
     <string name="quality_lowered">This TV couldn\'t keep up: quality lowered to %1$s</string>

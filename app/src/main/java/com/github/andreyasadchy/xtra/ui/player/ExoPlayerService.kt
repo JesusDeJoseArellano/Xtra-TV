@@ -75,6 +75,7 @@ import com.github.andreyasadchy.xtra.util.NetworkUtils
 import com.github.andreyasadchy.xtra.util.NetworkUtils.executeAsync
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.prefs
+import com.github.andreyasadchy.xtra.ui.chat.ChatSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -101,6 +102,7 @@ class ExoPlayerService : BasePlaybackService() {
     private var artworkUri: String? = null
     private var cachedBitmap: Bitmap? = null
     private var bitmapLoadJob: Job? = null
+    private var chatSyncJob: Job? = null
     private var showStreamNotificationSeekbar = true
 
     /** Live stream sessions: the ad-free start, ad blocking, Channel up / down prefetch. */
@@ -528,6 +530,16 @@ class ExoPlayerService : BasePlaybackService() {
             }.build()
             this.player = player
             player.addListener(playerListener)
+            // Tell live chat how far the video is behind the broadcast, so it can wait for the video (ChatSync)
+            chatSyncJob?.cancel()
+            chatSyncJob = lifecycleScope.launch {
+                while (true) {
+                    val p = this@ExoPlayerService.player
+                    val offset = if (p != null && p.isCurrentMediaItemLive) p.currentLiveOffset else androidx.media3.common.C.TIME_UNSET
+                    ChatSync.videoBehindMs = if (offset != androidx.media3.common.C.TIME_UNSET && offset > 0) offset else 0L
+                    delay(1000)
+                }
+            }
             // Auto quality: always play the best quality allowed instead of dropping it on bandwidth estimates
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setForceHighestSupportedBitrate(prefs().getBoolean(C.PLAYER_FORCE_HIGHEST_QUALITY, true))
@@ -1925,6 +1937,8 @@ class ExoPlayerService : BasePlaybackService() {
         player?.release()
         session?.release()
         bitmapLoadJob?.cancel()
+        chatSyncJob?.cancel()
+        ChatSync.videoBehindMs = 0L
         notificationManager?.cancel(NOTIFICATION_ID)
     }
 

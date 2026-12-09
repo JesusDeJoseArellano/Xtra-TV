@@ -22,6 +22,7 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - Voice search with the remote's search button, and searches from the Google Assistant
 - A row of your followed channels that are live on the Android TV home screen (classic Android TV launcher; Google TV doesn't show app rows)
 - No tags on stream and category cards (Settings › UI › Show tags turns them back on)
+- Live chat waits for the video, so it doesn't spoil what's about to happen (Settings › Chat › Keep chat in sync with the video)
 - Larger chat that is read-only by default (the chat input button shows the text box), and 3 columns of streams
 - Auto quality stays at the best quality instead of dropping when the connection seems slow (Settings › Player › Keep Auto quality at the highest)
 
