@@ -32,7 +32,6 @@ import kotlin.time.Instant
 
 class ClipsAdapter(
     private val fragment: Fragment,
-    private val showDownloadDialog: (Clip) -> Unit,
     private val showGame: Boolean = true,
     private val showChannel: Boolean = true,
 ) : PagingDataAdapter<Clip, ClipsAdapter.PagingViewHolder>(
@@ -66,10 +65,6 @@ class ClipsAdapter(
                     val context = fragment.requireContext()
                     root.setOnClickListener {
                         (fragment.activity as MainActivity).startClip(item)
-                    }
-                    root.setOnLongClickListener {
-                        showDownloadDialog(item)
-                        true
                     }
                     fragment.requireContext().imageLoader.enqueue(
                         ImageRequest.Builder(fragment.requireContext()).apply {

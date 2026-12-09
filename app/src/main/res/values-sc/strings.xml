@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">Pàusas de publitzidade reghentes, errores de su riproduidore e arrestos. Sarvadu fintzas in Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Ancora nudda registradu.</string>
     <string name="ad_filter_log_clear">Isbòida</string>
-    <string name="ad_filter_log_close">Serra</string>
 </resources>

@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">最近の広告、プレーヤーのエラー、クラッシュ。Android/data/…/files/adfilter-log.txt にも保存されます</string>
     <string name="ad_filter_log_empty">まだ記録はありません。</string>
     <string name="ad_filter_log_clear">消去</string>
-    <string name="ad_filter_log_close">閉じる</string>
 </resources>

@@ -29,7 +29,6 @@ import com.github.andreyasadchy.xtra.ui.common.PagedListFragment
 import com.github.andreyasadchy.xtra.ui.common.Scrollable
 import com.github.andreyasadchy.xtra.ui.common.Sortable
 import com.github.andreyasadchy.xtra.ui.common.VideosSortDialog
-import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentArgs
 import com.github.andreyasadchy.xtra.ui.game.clips.GameClipsViewModel.Companion.GameClipsViewModelFactory
 import kotlinx.coroutines.flow.collectLatest
@@ -50,26 +49,7 @@ class GameClipsFragment : PagedListFragment(), Scrollable, Sortable, VideosSortD
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val showDialog: (Clip) -> Unit = {
-            DownloadDialog.newClipInstance(
-                id = it.id,
-                channelId = it.channelId,
-                channelLogin = it.channelLogin,
-                channelName = it.channelName,
-                channelImage = it.channelImage,
-                gameId = it.gameId,
-                gameSlug = it.gameSlug,
-                gameName = it.gameName,
-                title = it.title,
-                thumbnail = it.thumbnail,
-                createdAt = it.createdAt,
-                durationSeconds = it.durationSeconds,
-                videoId = it.videoId,
-                videoOffsetSeconds = it.videoOffsetSeconds,
-                videoCreatedAt = it.videoCreatedAt,
-            ).show(childFragmentManager, null)
-        }
-        pagingAdapter = ClipsAdapter(this, showDialog, showGame = false)
+        pagingAdapter = ClipsAdapter(this, showGame = false)
         setAdapter(binding.recyclerView, pagingAdapter)
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
             if (activity?.findViewById<LinearLayout>(R.id.navBarContainer)?.isVisible == false) {

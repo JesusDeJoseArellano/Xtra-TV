@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.player.adfilter
 
+import com.github.andreyasadchy.xtra.player.adblock.AdMarkers
 import java.net.URI
 import kotlin.math.ceil
 import kotlin.math.max
@@ -101,7 +102,7 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
                     extinf = null
                     mediaSequence++
                     if (inf == null) continue
-                    if (adsPresent && !inf.endsWith(",live")) {
+                    if ((adsPresent && !inf.endsWith(",live")) || AdMarkers.isAdUri(line)) {
                         gap = true
                         continue
                     }

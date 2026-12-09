@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">Pause pubblicitarie recenti, errori del player e arresti anomali. Salvato anche in Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Ancora nessun registro.</string>
     <string name="ad_filter_log_clear">Cancella</string>
-    <string name="ad_filter_log_close">Chiudi</string>
 </resources>

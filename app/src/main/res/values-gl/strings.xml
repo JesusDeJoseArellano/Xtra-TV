@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">Pausas publicitarias recentes, erros do reprodutor e peches inesperados. Tamén se garda en Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">Aínda non hai nada rexistrado.</string>
     <string name="ad_filter_log_clear">Borrar</string>
-    <string name="ad_filter_log_close">Pechar</string>
 </resources>

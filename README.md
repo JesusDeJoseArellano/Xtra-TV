@@ -56,6 +56,6 @@ Releases are built by GitHub Actions on every push to `master` and signed with t
 
 ## Credits and license
 
-Based on [Xtra](https://github.com/crackededed/Xtra) by its developers and contributors. The ad blocking is ported from [Xtraios](https://github.com/JesusDeJoseArellano/Xtraios).
+Based on [Xtra](https://github.com/crackededed/Xtra) by its developers and contributors. The ad blocking is ported from [Xtraios](https://github.com/JesusDeJoseArellano/Xtraios), with extra ad markers adapted from [TTV AB](https://github.com/GosuDRM/TTV-AB) (MIT License).
 
 Like Xtra, Xtra TV is licensed under the [GNU Affero General Public License v3.0](LICENSE). The changes made in this fork are listed in its [commit history](https://github.com/JesusDeJoseArellano/Xtra-TV/commits/master).

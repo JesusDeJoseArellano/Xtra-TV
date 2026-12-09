@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">فواصل الإعلانات الأخيرة وأخطاء المشغل والأعطال. يُحفظ أيضاً في Android/data/…/files/adfilter-log.txt</string>
     <string name="ad_filter_log_empty">لا يوجد شيء مسجل بعد.</string>
     <string name="ad_filter_log_clear">مسح</string>
-    <string name="ad_filter_log_close">إغلاق</string>
 </resources>

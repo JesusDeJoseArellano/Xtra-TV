@@ -615,5 +615,4 @@
     <string name="ad_filter_log_save_failed">Impossible d\'enregistrer le journal : %1$s</string>
     <string name="ad_filter_log_share">Partager</string>
     <string name="ad_filter_log_share_failed">Aucune application de ce téléviseur ne peut recevoir le journal. Essayez Enregistrer dans Téléchargements.</string>
-    <string name="ad_filter_log_close">Fermer</string>
 </resources>

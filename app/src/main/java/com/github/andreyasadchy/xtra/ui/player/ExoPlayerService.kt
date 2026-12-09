@@ -62,16 +62,8 @@ import com.github.andreyasadchy.xtra.XtraApp
 import com.github.andreyasadchy.xtra.model.VideoPosition
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Video
-import com.github.andreyasadchy.xtra.graphql.type.BroadcastType
-import com.github.andreyasadchy.xtra.graphql.type.VideoSort
-import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
-import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
-import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
-import com.github.andreyasadchy.xtra.player.adblock.TwitchPlaylist
-import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
-import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
 import com.github.andreyasadchy.xtra.player.lowlatency.HlsPlaylistParser
 import com.github.andreyasadchy.xtra.player.lowlatency.HttpEngineDataSource
@@ -83,23 +75,17 @@ import com.github.andreyasadchy.xtra.util.NetworkUtils
 import com.github.andreyasadchy.xtra.util.NetworkUtils.executeAsync
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.prefs
-import com.github.andreyasadchy.xtra.util.tokenPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import okhttp3.Request
-import java.io.File
 import java.io.FileInputStream
 import java.util.Timer
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.schedule
 import kotlin.concurrent.scheduleAtFixedRate
 import kotlin.math.floor
@@ -116,6 +102,9 @@ class ExoPlayerService : BasePlaybackService() {
     private var cachedBitmap: Bitmap? = null
     private var bitmapLoadJob: Job? = null
     private var showStreamNotificationSeekbar = true
+
+    /** Live stream sessions: the ad-free start, ad blocking, Channel up / down prefetch. */
+    private val liveSessions by lazy { LiveStreamSessions(this, xtraModule, lifecycleScope, ::getStreamPlaylistUrl) }
 
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var sleepTimer: Timer? = null
@@ -733,24 +722,32 @@ class ExoPlayerService : BasePlaybackService() {
     }
 
     private suspend fun loadStream(restorePauseState: Boolean = false, restart: Boolean = false) {
-        if (isAdFilterEnabled()) {
-            prepareAdFilter()
+        if (liveSessions.isAdFilterEnabled()) {
+            liveSessions.prepareAdFilter()
         }
         channelLogin?.let { channelLogin ->
             if (restart || qualities.isNullOrEmpty()) {
-                playlistUrl = if (isAdFilterEnabled()) {
-                    getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
+                playlistUrl = if (liveSessions.isAdFilterEnabled()) {
+                    liveSessions.getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
                 } else {
-                    takePrefetched(channelLogin)?.get(configuredStartType()) ?: getStreamPlaylistUrl(channelLogin)
+                    liveSessions.takePrefetched(channelLogin)?.get(liveSessions.configuredStartType()) ?: getStreamPlaylistUrl(channelLogin)
                 }
             }
             val url = playlistUrl
             if (url != null) {
                 player?.let { player ->
                     val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
-                    val adFilter = if (isAdFilterEnabled()) createAdFilter(channelLogin) else null
+                    val adFilter = if (liveSessions.isAdFilterEnabled()) {
+                        liveSessions.createAdFilter(channelLogin) { ads ->
+                            if (ads) {
+                                lifecycleScope.launch {
+                                    serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
+                                }
+                            }
+                        }
+                    } else null
                     val cushionMs = if (adFilter != null && prefs().getBoolean(C.PLAYER_AD_FILTER_CUSHION, false)) {
-                        smootherBreaksCushionMs(channelLogin, adFilter, url)
+                        liveSessions.smootherBreaksCushionMs(channelLogin, adFilter, url)
                     } else 0L
                     player.setMediaSource(
                         HlsMediaSource.Factory(
@@ -806,334 +803,8 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
-    /**
-     * How much further behind live to play with "Smoother ad breaks" on. With the combined method
-     * and the live archive on, it's how far Twitch's recording of the broadcast runs behind live
-     * (measured now, plus 2 s), so the recording is ready when an ad starts and the break is filled
-     * without waiting. At least the settings file's cushion, at most [MAX_CUSHION_MS].
-     */
-    private suspend fun smootherBreaksCushionMs(channelLogin: String, adFilter: PlaylistFilter, masterUrl: String): Long {
-        val minimum = AdFilterConfigStore.current.cushionMs
-        if (adFilter !is ConsensusAdBlocker || !prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)) return minimum
-        val delay = measureRecordingDelayMs(channelLogin, masterUrl)
-        val cushion = delay?.let { (it + 2_000L).coerceIn(minimum, MAX_CUSHION_MS) } ?: minimum
-        AdFilterLog.log(if (delay != null) "recording runs ${delay / 1000}s behind live: playing ${cushion / 1000}s further behind live" else "recording delay unknown (no recording?): playing ${cushion / 1000}s further behind live")
-        return cushion
-    }
-
-    /** How far the broadcast's recording (archive video) runs behind the live stream, or null if unknown. */
-    private suspend fun measureRecordingDelayMs(channelLogin: String, masterUrl: String): Long? = withContext(Dispatchers.IO) {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
-        fun fetch(url: String): String? = try {
-            client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
-        } catch (e: Exception) {
-            null
-        }
-        withTimeoutOrNull(6_000L) {
-            val liveVariant = fetch(masterUrl)?.let { ConsensusAdBlocker.parseVariants(it, masterUrl) }
-                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
-            val live = fetch(liveVariant.url)?.let { TwitchPlaylist.parse(it, liveVariant.url) } ?: return@withTimeoutOrNull null
-            val liveEnd = (live.elapsedSecs ?: return@withTimeoutOrNull null) + live.segments.sumOf { it.durationSec }
-            val archiveUrl = loadArchiveMasterUrl(channelLogin) ?: return@withTimeoutOrNull null
-            val archiveVariant = fetch(archiveUrl)?.let { ConsensusAdBlocker.parseVariants(it, archiveUrl) }
-                ?.firstOrNull { !it.name.startsWith("audio", true) } ?: return@withTimeoutOrNull null
-            val recorded = fetch(archiveVariant.url)?.let { ConsensusAdBlocker.parseArchive(it, archiveVariant.url) }?.lastOrNull()
-                ?: return@withTimeoutOrNull null
-            (((liveEnd - (recorded.offsetSec + recorded.durationSec)) * 1000).toLong()).coerceAtLeast(0L)
-        }
-    }
-
-    /** Blocks Twitch ads (see [createAdFilter]). */
-    private fun isAdFilterEnabled(): Boolean {
-        return prefs().getBoolean(C.PLAYER_AD_FILTER, true)
-    }
-
-    /**
-     * Points the ad filter's log at `Android/data/<app>/files/adfilter-log.txt` and, in the
-     * background, updates its settings from the config URL (at most every 6 hours).
-     */
-    private fun prepareAdFilter() {
-        if (AdFilterLog.file == null) {
-            AdFilterLog.file = File(getExternalFilesDir(null) ?: filesDir, "adfilter-log.txt")
-        }
-        val url = prefs().getString(C.PLAYER_AD_FILTER_CONFIG_URL, AdFilterConfigStore.DEFAULT_URL)
-        val cacheFile = File(filesDir, "adfilter-config.json")
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
-        lifecycleScope.launch(Dispatchers.IO) {
-            AdFilterConfigStore.refresh(url, cacheFile, { configUrl ->
-                client.newCall(Request.Builder().url(configUrl).build()).execute().use { response ->
-                    if (response.isSuccessful) response.body.string() else null
-                }
-            })
-        }
-    }
-
-    /**
-     * The multivariant playlist URL of the live archive (VOD) of the broadcast now live on this
-     * channel, or null if there is none: the channel's newest archive video, if it started with
-     * the stream. The access token comes from Twitch like for any video, so archives the user
-     * can't watch (subscriber-only) aren't used.
-     */
-    private suspend fun loadArchiveMasterUrl(channelLogin: String): String? {
-        return try {
-            val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
-            val headers = TwitchApiHelper.getGQLHeaders(this, prefs().getBoolean(C.TOKEN_INCLUDE_TOKEN_VIDEO, true))
-            val stream = xtraModule.graphQLRepository.loadQueryUsersStream(networkLibrary, headers, logins = listOf(channelLogin))
-                .data?.users?.firstOrNull()?.stream
-            val streamStart = stream?.createdAt?.toString()?.let { PlaylistStitcher.parseDate(it) } ?: return null
-            val video = xtraModule.graphQLRepository.loadQueryUserVideos(networkLibrary, headers, null, channelLogin, VideoSort.TIME, listOf(BroadcastType.ARCHIVE), 1, null)
-                .data?.user?.videos?.edges?.firstOrNull()?.node ?: return null
-            val videoStart = video.createdAt?.toString()?.let { PlaylistStitcher.parseDate(it) } ?: return null
-            if (kotlin.math.abs(videoStart - streamStart) > 10 * 60 * 1000L) return null
-            xtraModule.playerRepository.loadVideoPlaylistUrl(
-                networkLibrary = networkLibrary,
-                gqlHeaders = headers,
-                videoId = video.id,
-                supportedCodecs = prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
-                enableIntegrity = false,
-            ).first
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /**
-     * The ad blocker for a live stream: by default the consensus method ([ConsensusAdBlocker]),
-     * or the classic one ([TwitchAdFilter]) if chosen in the settings.
-     */
-    private fun createAdFilter(channelLogin: String): PlaylistFilter {
-        val method = prefs().getString(C.PLAYER_AD_FILTER_METHOD, C.AD_FILTER_METHOD_CONSENSUS)
-        return if (method == C.AD_FILTER_METHOD_CLASSIC) createClassicAdFilter(channelLogin) else createConsensusAdBlocker(channelLogin)
-    }
-
-    private fun createConsensusAdBlocker(channelLogin: String): ConsensusAdBlocker {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
-        val config = AdFilterConfigStore.current
-        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
-        AdFilterLog.log("stream started: $channelLogin (consensus ad blocking)")
-        return ConsensusAdBlocker(
-            fetchText = { url ->
-                try {
-                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (response.isSuccessful) response.body.string() else null
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            },
-            loadStandbyMasterUrl = { playerType, platform ->
-                runBlocking {
-                    loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType)
-                        ?: loadStreamPlaylistUrlFor(channelLogin, platform, playerType)
-                }
-            },
-            onAdBreak = { ads ->
-                if (ads) {
-                    lifecycleScope.launch {
-                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
-                    }
-                }
-            },
-            settings = ConsensusAdBlocker.Settings(
-                standbyTypes = config.consensusStandbyTypes,
-                spareTypes = config.consensusSpareTypes,
-                fetchBudgetMs = config.consensusFetchBudgetMs,
-                maxWaitMs = config.consensusMaxWaitMs,
-                extraSignifiers = config.adSignifiers,
-            ),
-            log = AdFilterLog::log,
-            loadArchiveMasterUrl = if (archiveFill) ({ runBlocking { loadArchiveMasterUrl(channelLogin) } }) else null,
-            // Only while every session has an ad; "$channel" in the address is the channel's login
-            loadProxyMasterUrl = prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }?.let { proxy ->
-                { proxy.replace("\$channel", channelLogin.lowercase()) }
-            },
-        )
-    }
-
-    /**
-     * The stream's playlist URL for a player type, from an access token requested signed out (only
-     * the web client ID): Twitch gave signed-out popout sessions far fewer ads than signed-in ones
-     * when measured (December 2026). Null on failure, e.g. for subscriber-only streams.
-     */
-    private suspend fun loadSignedOutStreamPlaylistUrl(channelLogin: String, platform: String, playerType: String): String? {
-        val headers = mapOf(C.HEADER_CLIENT_ID to (prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID))
-        return loadStreamPlaylistUrlWith(headers, channelLogin, platform, playerType)
-    }
-
-    private fun createClassicAdFilter(channelLogin: String): TwitchAdFilter {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
-        val archiveFill = prefs().getBoolean(C.PLAYER_AD_FILTER_ARCHIVE, true)
-        AdFilterLog.log("stream started: $channelLogin")
-        return TwitchAdFilter(
-            fetchText = { url ->
-                try {
-                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (response.isSuccessful) response.body.string() else null
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            },
-            loadBackupMasterUrl = { platform, playerType ->
-                runBlocking { loadStreamPlaylistUrlFor(channelLogin, platform, playerType) }
-            },
-            onAdBreak = { ads ->
-                if (ads) {
-                    lifecycleScope.launch {
-                        serviceListener?.toast(R.string.blocking_ads, Toast.LENGTH_SHORT)
-                    }
-                }
-            },
-            config = AdFilterConfigStore.current.let { if (archiveFill) it else it.copy(archiveFill = false) },
-            loadArchiveMasterUrl = { runBlocking { loadArchiveMasterUrl(channelLogin) } },
-            log = AdFilterLog::log,
-            // Only during ad breaks with nothing ad-free; "$channel" in the address is the channel's login
-            loadProxyMasterUrl = {
-                prefs().getString(C.PLAYER_AD_FILTER_PROXY, null)?.trim()?.takeIf { it.startsWith("http") }
-                    ?.replace("\$channel", channelLogin.lowercase())
-            },
-        )
-    }
-
-    /**
-     * The stream's playlist URL for another platform and player type, or null on failure.
-     * Like vaft, the access token is requested the way Twitch's website does: with the web
-     * client ID (and the web login, if there is one) and a new random device ID. If that fails,
-     * the app's own GQL headers are used.
-     */
-    private suspend fun loadStreamPlaylistUrlFor(channelLogin: String, platform: String, playerType: String): String? {
-        val includeToken = prefs().getBoolean(C.TOKEN_INCLUDE_TOKEN_STREAM, true)
-        val webHeaders = buildMap {
-            put(C.HEADER_CLIENT_ID, prefs().getString(C.GQL_CLIENT_ID_WEB, null)?.takeIf { it.isNotBlank() } ?: WEB_CLIENT_ID)
-            if (includeToken) {
-                tokenPrefs().getString(C.GQL_TOKEN_WEB, null)?.takeIf { it.isNotBlank() }?.let {
-                    put(C.HEADER_TOKEN, TwitchApiHelper.addTokenPrefixGQL(it))
-                }
-            }
-        }
-        return loadStreamPlaylistUrlWith(webHeaders, channelLogin, platform, playerType)
-            ?: loadStreamPlaylistUrlWith(TwitchApiHelper.getGQLHeaders(this, includeToken), channelLogin, platform, playerType)
-    }
-
-    private suspend fun loadStreamPlaylistUrlWith(gqlHeaders: Map<String, String>, channelLogin: String, platform: String, playerType: String): String? {
-        return try {
-            xtraModule.playerRepository.loadStreamPlaylistUrl(
-                networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                gqlHeaders = gqlHeaders,
-                channelLogin = channelLogin,
-                platform = platform,
-                playerType = playerType,
-                supportedCodecs = prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
-                enableIntegrity = false
-            ).takeIf { it.toUri().getQueryParameter("token") != null } // no token: the request failed
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /**
-     * Starts the stream with a player type that has no ads right now (which skips most
-     * pre-roll ads). Like vaft, "popout" is used instead of the default "site" player type,
-     * since it gets fewer ads; also the PlayStation player, the configured one and embed (the
-     * list can be changed by the ad filter's config file). All are tried at the same time and the
-     * first one found without ads is used, so opening a channel takes about as long as one try
-     * instead of up to all of them in a row. If every one has ads, the first one in that order
-     * that works is used (ads are then filtered while playing).
-     */
-    private suspend fun getAdFreeStreamPlaylistUrl(channelLogin: String): String? = withContext(Dispatchers.IO) {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
-        fun fetch(url: String): String? {
-            return try {
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (response.isSuccessful) response.body.string() else null
-                }
-            } catch (e: Exception) {
-                null
-            }
-        }
-        val attempts = startAttempts()
-        val prefetchedUrls = takePrefetched(channelLogin)
-        val working = arrayOfNulls<String>(attempts.size)
-        val done = Channel<Pair<Int, Boolean>>(attempts.size)
-        // Not children of this call: once one is found, the others finish (or time out) in the background.
-        attempts.forEachIndexed { index, attempt ->
-            lifecycleScope.launch(Dispatchers.IO) {
-                var adFree = false
-                try {
-                    val url = prefetchedUrls?.get(attempt) ?: startUrl(channelLogin, attempt)
-                    if (url != null) {
-                        working[index] = url
-                        val media = fetch(url)?.let { master -> TwitchAdFilter.parseVariants(master, url).firstOrNull()?.url }?.let { fetch(it) }
-                        adFree = media != null && !TwitchAdFilter.analyze(media, AdFilterConfigStore.current).ads
-                    }
-                } catch (e: Exception) {
-                } finally {
-                    done.trySend(index to adFree)
-                }
-            }
-        }
-        val adFree = withTimeoutOrNull(START_SEARCH_TIMEOUT_MS) {
-            repeat(attempts.size) {
-                val (index, clean) = done.receive()
-                if (clean) {
-                    return@withTimeoutOrNull working[index]
-                }
-            }
-            null
-        }
-        adFree ?: working.firstOrNull { it != null }
-    }
-
-    /** The configured player type (platform, player type), from the token settings. */
-    private fun configuredStartType(): Pair<String, String> {
-        return (prefs().getString(C.TOKEN_PLATFORM, "web")?.takeIf { it.isNotBlank() } ?: "web") to
-                (prefs().getString(C.TOKEN_PLAYER_TYPE, "site")?.takeIf { it.isNotBlank() } ?: "site")
-    }
-
-    /**
-     * Player types (platform, player type) tried when a stream starts: by default popout, then
-     * Twitch's PlayStation player (measured without pre-rolls at full quality on 41 of 41 channels,
-     * 2026-11-26, when every web player type got one), the configured one, then embed.
-     */
-    private fun startAttempts(): List<Pair<String, String>> {
-        val configured = configuredStartType()
-        val startTypes = AdFilterConfigStore.current.startTypes
-        return if (configured == ("web" to "site")) {
-            startTypes.take(2) + configured + startTypes.drop(2)
-        } else {
-            listOf(configured) + startTypes
-        }.distinct()
-    }
-
-    private suspend fun startUrl(channelLogin: String, attempt: Pair<String, String>): String? {
-        return if (attempt == configuredStartType()) {
-            getStreamPlaylistUrl(channelLogin)
-        } else {
-            loadStreamPlaylistUrlFor(channelLogin, attempt.first, attempt.second)
-        }
-    }
-
-    /**
-     * Gets a channel's stream access tokens (playlist URLs) ahead of time, for Channel up / down:
-     * the next/previous followed channel then starts without waiting for them. Only tokens: no
-     * playlist is loaded, so the channel doesn't count you as watching it.
-     */
-    fun prefetchStream(channelLogin: String) {
-        val login = channelLogin.lowercase()
-        if (prefetched[login]?.let { android.os.SystemClock.elapsedRealtime() - it.first < PREFETCH_MAX_AGE_MS / 2 } == true) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            val attempts = if (isAdFilterEnabled()) startAttempts() else listOf(configuredStartType())
-            // Never through getStreamPlaylistUrl: its integrity check failing would restart the stream being watched
-            val urls = attempts.map { attempt -> async { loadStreamPlaylistUrlFor(login, attempt.first, attempt.second)?.let { attempt to it } } }.awaitAll().filterNotNull().toMap()
-            if (urls.isNotEmpty()) {
-                prefetched[login] = android.os.SystemClock.elapsedRealtime() to urls
-            }
-        }
-    }
-
-    private fun takePrefetched(channelLogin: String): Map<Pair<String, String>, String>? {
-        return prefetched.remove(channelLogin.lowercase())?.takeIf { android.os.SystemClock.elapsedRealtime() - it.first < PREFETCH_MAX_AGE_MS }?.second
-    }
+    /** Prefetches a followed channel's stream for Channel up / down (see [LiveStreamSessions.prefetchStream]). */
+    fun prefetchStream(channelLogin: String) = liveSessions.prefetchStream(channelLogin)
 
     private suspend fun getStreamPlaylistUrl(channelLogin: String): String? {
         return try {
@@ -2272,7 +1943,6 @@ class ExoPlayerService : BasePlaybackService() {
         const val MEDIA_PLAYLIST_REGEX = "^(?:[a-z0-9-]+\\.playlist\\.(?:live-video|ttvnw)\\.net|video-weaver\\.[a-z0-9-]+\\.hls\\.ttvnw\\.net)$"
 
         private const val NOTIFICATION_ID = 1001
-        private const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
 
         /**
          * With the ad filter on, how many target durations a live playlist may go without new
@@ -2281,19 +1951,8 @@ class ExoPlayerService : BasePlaybackService() {
          */
         private const val AD_BREAK_STUCK_COEFFICIENT = 90.0
 
-        /** "Smoother ad breaks" plays at most this much further behind live. */
-        private const val MAX_CUSHION_MS = 30_000L
-
         private const val QUICK_RECOVERY_INTERVAL_MS = 20_000L
 
-        /** Tokens fetched ahead for Channel up / down are used for this long. */
-        private const val PREFETCH_MAX_AGE_MS = 5 * 60 * 1000L
-
-        /** Followed channels' stream access tokens fetched ahead (login to time and URLs by player type). */
-        private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<Pair<String, String>, String>>>()
-
-        /** How long opening a channel waits for an ad-free stream before taking one with ads. */
-        private const val START_SEARCH_TIMEOUT_MS = 8_000L
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 
         private const val REQUEST_CODE_RESUME = 0

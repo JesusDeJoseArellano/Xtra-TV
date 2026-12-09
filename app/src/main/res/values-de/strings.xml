@@ -606,5 +606,4 @@
     <string name="ad_filter_log_summary">Letzte Werbepausen, Player-Fehler und Abstürze. Wird auch in Android/data/…/files/adfilter-log.txt gespeichert</string>
     <string name="ad_filter_log_empty">Noch nichts protokolliert.</string>
     <string name="ad_filter_log_clear">Leeren</string>
-    <string name="ad_filter_log_close">Schließen</string>
 </resources>
