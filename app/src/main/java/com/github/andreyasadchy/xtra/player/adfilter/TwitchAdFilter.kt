@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.player.adfilter
 
+import com.github.andreyasadchy.xtra.player.adblock.AdMarkers
 import com.github.andreyasadchy.xtra.player.adblock.StreamVariant
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -616,14 +617,20 @@ class TwitchAdFilter(
         }
 
         fun analyze(text: String, config: AdFilterConfig = AdFilterConfig.DEFAULT): PlaylistInfo {
-            val marker = config.adSignifiers.any { text.contains(it) }
+            val marker = config.adSignifiers.any { text.contains(it) } || AdMarkers.hasAdCue(text)
             var adSegments = 0
             var liveTail = 0
+            var title: String? = null
             for (rawLine in text.lineSequence()) {
                 val line = rawLine.trim()
-                if (!line.startsWith("#EXTINF:")) continue
-                val title = line.substringAfter(',', "").trim()
-                val isAd = if (marker) title != "live" else isAdTitle(title, config)
+                if (line.startsWith("#EXTINF:")) {
+                    title = line.substringAfter(',', "").trim()
+                    continue
+                }
+                if (line.isEmpty() || line.startsWith("#")) continue
+                val segmentTitle = title ?: continue
+                title = null
+                val isAd = (if (marker) segmentTitle != "live" else isAdTitle(segmentTitle, config)) || AdMarkers.isAdUri(line)
                 if (isAd) {
                     adSegments++
                     liveTail = 0
