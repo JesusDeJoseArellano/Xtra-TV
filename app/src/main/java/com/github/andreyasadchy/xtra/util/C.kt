@@ -203,6 +203,7 @@ object C {
     const val CHAT_IMAGE_QUALITY = "chat_image_quality"
     const val CHAT_SIZE_MODIFIER = "chat_size_modifier"
     const val CHAT_TEXT_SIZE = "chat_text_size"
+    const val CHAT_SYNC_WITH_VIDEO = "chat_sync_with_video"
     const val CHAT_EMOTE_SIZE = "chat_emote_size"
     const val CHAT_BADGE_SIZE = "chat_badge_size"
     const val CHAT_SHOW_GIF_MESSAGES = "chat_show_gif_messages"

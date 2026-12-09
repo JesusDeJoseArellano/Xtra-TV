@@ -158,6 +158,15 @@ class ChatViewModel(
 
     private var messageLimit = 600
     val chatMessages = mutableListOf<ChatMessage>()
+
+    /** Holds live chat back to match the video (Settings › Chat › Keep chat in sync with the video). */
+    private var chatDelayQueue: ChatDelayQueue? = null
+
+    /** Runs a live chat event now, or once the video has caught up with it. */
+    private suspend fun liveChat(block: suspend () -> Unit) {
+        val queue = chatDelayQueue
+        if (queue != null) queue.post(block) else block()
+    }
     val autoCompleteList = mutableListOf<Any?>()
     private val chatters = ConcurrentHashMap<String, Chatter>()
 
@@ -1107,6 +1116,9 @@ class ChatViewModel(
     fun startLiveChat(channelId: String?, channelLogin: String) {
         stopLiveChat()
         started = true
+        if (applicationContext.prefs().getBoolean(C.CHAT_SYNC_WITH_VIDEO, true)) {
+            chatDelayQueue = ChatDelayQueue(viewModelScope, { ChatSync.currentChatDelay() })
+        }
         val gqlHeaders = TwitchApiHelper.getGQLHeaders(applicationContext, true)
         val helixHeaders = TwitchApiHelper.getHelixHeaders(applicationContext)
         val networkLibrary = applicationContext.prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
@@ -1214,6 +1226,8 @@ class ChatViewModel(
     }
 
     fun stopLiveChat() {
+        chatDelayQueue?.close()
+        chatDelayQueue = null
         if (started) {
             started = false
             if (chatReadIRCSocket != null) {
@@ -1312,7 +1326,7 @@ class ChatViewModel(
             onMessage(ChatMessage(systemMsg = ContextCompat.getString(applicationContext, R.string.chat_join).format(channelLogin)))
         }
 
-        override suspend fun onChatMessage(message: ChatUtils.IRCMessage, userNotice: Boolean) {
+        override suspend fun onChatMessage(message: ChatUtils.IRCMessage, userNotice: Boolean) = liveChat {
             if (!userNotice || showUserNotice) {
                 val chatMessage = ChatUtils.parseChatMessage(message)
                 if (chatMessage.reply?.message != null) {
@@ -1335,7 +1349,7 @@ class ChatViewModel(
             }
         }
 
-        override suspend fun onClearMessage(message: ChatUtils.IRCMessage) {
+        override suspend fun onClearMessage(message: ChatUtils.IRCMessage) = liveChat {
             if (showClearMsg) {
                 val chatMessage = ChatUtils.parseClearMessage(message)
                 val deletedMessage = chatMessage.targetMsgId?.let { targetId ->
@@ -1348,7 +1362,7 @@ class ChatViewModel(
             }
         }
 
-        override suspend fun onClearChat(message: ChatUtils.IRCMessage) {
+        override suspend fun onClearChat(message: ChatUtils.IRCMessage) = liveChat {
             if (showClearChat) {
                 onMessage(ChatUtils.parseClearChat(applicationContext, message))
             }
@@ -1446,7 +1460,7 @@ class ChatViewModel(
             }
         }
 
-        override suspend fun onChatMessage(event: JSONObject, timestamp: String?) {
+        override suspend fun onChatMessage(event: JSONObject, timestamp: String?) = liveChat {
             val chatMessage = EventSubUtils.parseChatMessage(event, timestamp)
             if (usePubSub && chatMessage.reward != null && !chatMessage.reward.id.isNullOrBlank()) {
                 onRewardMessage(chatMessage, networkLibrary, isLoggedIn, accountId, channelId)
@@ -1455,13 +1469,13 @@ class ChatViewModel(
             }
         }
 
-        override suspend fun onUserNotice(event: JSONObject, timestamp: String?) {
+        override suspend fun onUserNotice(event: JSONObject, timestamp: String?) = liveChat {
             if (showUserNotice) {
                 onChatMessage(EventSubUtils.parseUserNotice(event, timestamp), networkLibrary, isLoggedIn, accountId, channelId)
             }
         }
 
-        override suspend fun onClearChat(event: JSONObject, timestamp: String?) {
+        override suspend fun onClearChat(event: JSONObject, timestamp: String?) = liveChat {
             if (showClearChat) {
                 onMessage(EventSubUtils.parseClearChat(applicationContext, event, timestamp))
             }

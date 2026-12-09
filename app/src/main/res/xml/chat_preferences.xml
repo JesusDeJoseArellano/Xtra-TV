@@ -2,6 +2,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="chat_sync_with_video"
+        android:summary="@string/chat_sync_with_video_summary"
+        android:title="@string/chat_sync_with_video"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
         android:defaultValue="false"
         android:key="chat_boldnames"
         android:title="@string/bold_usernames"
