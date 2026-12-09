@@ -38,9 +38,9 @@ captures/
 *.iml
 .idea
 
-# Keystore files
-# Uncomment the following line if you do not want to check your keystore files in.
-#*.jks
+# Keystore files: the release key comes from the XTRA_TV_KEYSTORE_BASE64 secret
+# (debug-keystore.jks is the public debug key and stays in the repository)
+/app/release-keystore.p12
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild

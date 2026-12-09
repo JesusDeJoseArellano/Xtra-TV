@@ -48,7 +48,7 @@ Blocking ads may go against Twitch's terms of service. Use it at your own risk.
 
 ## Building
 
-Releases are built by GitHub Actions on every push to `master` and signed with the Xtra TV key, whose password is stored only in the `XTRA_TV_KEYSTORE_PASSWORD` secret. Without that password, builds are signed with the public debug key.
+Releases are built by GitHub Actions on every push to `master` and signed with the Xtra TV key. The keystore and its password are kept only as the `XTRA_TV_KEYSTORE_BASE64` and `XTRA_TV_KEYSTORE_PASSWORD` secrets, not in the repository. Before publishing, the build checks that the APK is signed with the same key as the current release, so it always installs as an update. Local builds without the key are signed with the public debug key.
 
 ```
 ./gradlew assembleRelease
