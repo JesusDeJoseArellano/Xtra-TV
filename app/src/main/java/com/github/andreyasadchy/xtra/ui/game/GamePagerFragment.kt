@@ -405,7 +405,7 @@ class GamePagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, Integ
             } else {
                 followers.visibility = View.GONE
             }
-            if (!game?.tags.isNullOrEmpty() && requireContext().prefs().getBoolean(C.UI_TAGS, true)) {
+            if (!game?.tags.isNullOrEmpty() && requireContext().prefs().getBoolean(C.UI_TAGS, false)) {
                 tagsLayout.removeAllViews()
                 tagsLayout.visibility = View.VISIBLE
                 val tagsFlowLayout = Flow(requireContext()).apply {

@@ -21,6 +21,7 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - Log in by scanning a QR code with your phone, or by entering a short code at twitch.tv/activate (no typing a password with the remote)
 - Voice search with the remote's search button, and searches from the Google Assistant
 - A row of your followed channels that are live on the Android TV home screen (classic Android TV launcher; Google TV doesn't show app rows)
+- No tags on stream and category cards (Settings › UI › Show tags turns them back on)
 - Larger chat that is read-only by default (the chat input button shows the text box), and 3 columns of streams
 - Auto quality stays at the best quality instead of dropping when the connection seems slow (Settings › Player › Keep Auto quality at the highest)
 
