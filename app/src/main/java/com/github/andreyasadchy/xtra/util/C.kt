@@ -188,6 +188,7 @@ object C {
     const val PLAYER_MATCH_FRAME_RATE = "player_match_frame_rate"
     const val PLAYER_LOWER_QUALITY_ON_DROPS = "player_lower_quality_on_drops"
     const val PLAYER_QUALITY_CAP = "player_quality_cap"
+    const val PLAYER_FORCE_HIGHEST_QUALITY = "player_force_highest_quality"
     const val PLAYER_AD_FILTER_ARCHIVE = "player_ad_filter_archive"
     const val PLAYER_AD_FILTER_CUSHION = "player_ad_filter_cushion"
     const val PLAYER_AD_FILTER_PROXY = "player_ad_filter_proxy"

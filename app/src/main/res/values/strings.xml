@@ -621,6 +621,8 @@
     <string name="quality_cap">Quality limit for this TV</string>
     <string name="quality_cap_none">None</string>
     <string name="quality_cap_set">%1$s (press to remove)</string>
+    <string name="force_highest_quality">Keep Auto quality at the highest</string>
+    <string name="force_highest_quality_summary">Auto quality always plays the best quality instead of lowering it when the connection seems slow. The quality limit for this TV below still applies. Turn off if streams keep buffering</string>
     <string name="quality_lowered">This TV couldn\'t keep up: quality lowered to %1$s</string>
     <string name="match_frame_rate">Match frame rate</string>
     <string name="match_frame_rate_summary">Switch the TV to a refresh rate that fits the stream (e.g. 50 Hz for 50 fps) for smoother motion. Some TVs go black for a moment when switching.</string>
