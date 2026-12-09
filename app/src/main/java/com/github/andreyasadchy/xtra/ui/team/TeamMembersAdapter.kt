@@ -162,7 +162,7 @@ class TeamMembersAdapter(
                         } else {
                             uptime.visibility = View.GONE
                         }
-                        if (!item.tags.isNullOrEmpty() && context.prefs().getBoolean(C.UI_TAGS, true)) {
+                        if (!item.tags.isNullOrEmpty() && context.prefs().getBoolean(C.UI_TAGS, false)) {
                             tagsLayout.removeAllViews()
                             tagsLayout.visibility = View.VISIBLE
                             val tagsFlowLayout = Flow(context).apply {

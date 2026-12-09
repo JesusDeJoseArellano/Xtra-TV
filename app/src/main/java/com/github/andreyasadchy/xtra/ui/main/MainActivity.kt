@@ -144,6 +144,13 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         prefs = prefs()
         migrateSettings()
+        // Xtra TV hides tags on cards: turn them off once, even if the settings screen already saved "on"
+        if (!prefs.getBoolean(C.TV_TAGS_HIDDEN, false)) {
+            prefs.edit {
+                putBoolean(C.UI_TAGS, false)
+                putBoolean(C.TV_TAGS_HIDDEN, true)
+            }
+        }
         if (tokenPrefs().getLong(C.UPDATE_LAST_CHECKED, 0) <= 0L) {
             tokenPrefs().edit {
                 putLong(C.UPDATE_LAST_CHECKED, System.currentTimeMillis())
