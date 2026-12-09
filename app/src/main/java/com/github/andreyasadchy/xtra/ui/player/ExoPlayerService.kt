@@ -528,6 +528,10 @@ class ExoPlayerService : BasePlaybackService() {
             }.build()
             this.player = player
             player.addListener(playerListener)
+            // Auto quality: always play the best quality allowed instead of dropping it on bandwidth estimates
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setForceHighestSupportedBitrate(prefs().getBoolean(C.PLAYER_FORCE_HIGHEST_QUALITY, true))
+                .build()
             // Lower the quality if this TV can't decode the stream in time (see onDroppedFrames)
             qualityCap()?.let { (height, fps) ->
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
