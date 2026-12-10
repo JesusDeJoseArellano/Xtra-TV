@@ -160,6 +160,7 @@ class ChatViewModel(
     val chatMessages = mutableListOf<ChatMessage>()
 
     /** Holds live chat back to match the video (Settings › Chat › Keep chat in sync with the video). */
+    @Volatile
     private var chatDelayQueue: ChatDelayQueue? = null
 
     /** Runs a live chat event now, or once the video has caught up with it. */
