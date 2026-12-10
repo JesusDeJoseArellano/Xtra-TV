@@ -62,4 +62,15 @@ class TvPlayerLogicTest {
         assertNull(FrameRateMatcher.pickRefreshRate(60f, listOf(60f), 50f))
         assertNull(FrameRateMatcher.pickRefreshRate(60f, listOf(50f, 60f), 0f))
     }
+
+    @Test
+    fun startFallsBackToAStreamThatLoadedNotJustOneWithAToken() {
+        // popout got a token but its playlist didn't load; ps4 loaded (with ads)
+        assertEquals("ps4", LiveStreamSessions.fallbackStartUrl(listOf("popout", "ps4", "site"), listOf(false, true, true)))
+        // nothing loaded yet: the first with a token, as before
+        assertEquals("popout", LiveStreamSessions.fallbackStartUrl(listOf("popout", null, "site"), listOf(false, false, false)))
+        assertEquals("site", LiveStreamSessions.fallbackStartUrl(listOf(null, null, "site"), listOf(false, false, false)))
+        // no token at all: null, so the player asks for the stream the usual way
+        assertNull(LiveStreamSessions.fallbackStartUrl(listOf(null, null), listOf(false, false)))
+    }
 }

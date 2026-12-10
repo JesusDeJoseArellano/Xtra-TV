@@ -16,7 +16,8 @@ import com.github.andreyasadchy.xtra.util.tokenPrefs
  */
 object TvFollowedStreams {
 
-    suspend fun load(context: Context): List<Stream> {
+    /** The live followed channels, or null if they couldn't be loaded (no network, Twitch error). */
+    suspend fun load(context: Context): List<Stream>? {
         val appContext = context.applicationContext
         val xtraModule = (appContext as XtraApp).xtraModule
         val dataSource = FollowedStreamsDataSource(
@@ -31,9 +32,9 @@ object TvFollowedStreams {
         )
         return try {
             val result = dataSource.load(PagingSource.LoadParams.Refresh(null, 100, false))
-            (result as? PagingSource.LoadResult.Page)?.data?.filter { !it.channelId.isNullOrBlank() } ?: emptyList()
+            (result as? PagingSource.LoadResult.Page)?.data?.filter { !it.channelId.isNullOrBlank() }
         } catch (e: Exception) {
-            emptyList()
+            null
         }
     }
 }

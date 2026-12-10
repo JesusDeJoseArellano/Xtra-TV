@@ -79,7 +79,8 @@ object TvHomeChannel {
             if (channelId == -1L) return
             prefs.edit { putLong(KEY_CHANNEL_ID, channelId) }
         }
-        val streams = TvFollowedStreams.load(context).take(MAX_PROGRAMS)
+        // If the list can't be loaded right now, keep the row as it is rather than emptying it
+        val streams = TvFollowedStreams.load(context)?.take(MAX_PROGRAMS) ?: return
         prefs.getString(KEY_PROGRAM_IDS, null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.forEach {
             try {
                 helper.deletePreviewProgram(it)

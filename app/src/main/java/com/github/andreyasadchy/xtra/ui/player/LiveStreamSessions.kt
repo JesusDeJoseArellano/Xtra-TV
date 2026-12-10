@@ -222,7 +222,7 @@ class LiveStreamSessions(
      * list can be changed by the ad filter's config file). All are tried at the same time and the
      * first one found without ads is used, so opening a channel takes about as long as one try
      * instead of up to all of them in a row. If every one has ads, the first one in that order
-     * that works is used (ads are then filtered while playing).
+     * whose playlist loaded is used (ads are then filtered while playing); see [fallbackStartUrl].
      */
     suspend fun getAdFreeStreamPlaylistUrl(channelLogin: String): String? = withContext(Dispatchers.IO) {
         val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
@@ -237,7 +237,9 @@ class LiveStreamSessions(
         }
         val attempts = startAttempts()
         val prefetchedUrls = takePrefetched(channelLogin)
-        val working = arrayOfNulls<String>(attempts.size)
+        // Written by the attempts' threads, read here: atomic arrays so every write is seen
+        val working = java.util.concurrent.atomic.AtomicReferenceArray<String?>(attempts.size)
+        val loaded = java.util.concurrent.atomic.AtomicIntegerArray(attempts.size)
         val done = Channel<Pair<Int, Boolean>>(attempts.size)
         // Not children of this call: once one is found, the others finish (or time out) in the background.
         attempts.forEachIndexed { index, attempt ->
@@ -246,8 +248,9 @@ class LiveStreamSessions(
                 try {
                     val url = prefetchedUrls?.get(attempt) ?: startUrl(channelLogin, attempt)
                     if (url != null) {
-                        working[index] = url
+                        working.set(index, url)
                         val media = fetch(url)?.let { master -> StreamVariant.parse(master, url).firstOrNull()?.url }?.let { fetch(it) }
+                        if (media != null) loaded.set(index, 1)
                         adFree = media != null && !TwitchAdFilter.analyze(media, AdFilterConfigStore.current).ads
                     }
                 } catch (e: Exception) {
@@ -260,12 +263,12 @@ class LiveStreamSessions(
             repeat(attempts.size) {
                 val (index, clean) = done.receive()
                 if (clean) {
-                    return@withTimeoutOrNull working[index]
+                    return@withTimeoutOrNull working.get(index)
                 }
             }
             null
         }
-        adFree ?: working.firstOrNull { it != null }
+        adFree ?: fallbackStartUrl(List(attempts.size) { working.get(it) }, List(attempts.size) { loaded.get(it) == 1 })
     }
 
     /** The configured player type (platform, player type), from the token settings. */
@@ -320,6 +323,17 @@ class LiveStreamSessions(
     }
 
     companion object {
+        /**
+         * When no attempt was ad-free: the first (in the order tried) whose playlist loaded, so a
+         * player type Twitch gave a token for but no stream (blocked in some regions, sub-only)
+         * isn't picked over one that works; else the first with a token at all (still loading).
+         * Null if none got a token; the player then asks for the stream the usual way.
+         */
+        internal fun fallbackStartUrl(urls: List<String?>, loaded: List<Boolean>): String? {
+            return urls.indices.firstOrNull { urls[it] != null && loaded[it] }?.let { urls[it] }
+                ?: urls.firstOrNull { it != null }
+        }
+
         private const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         /** "Smoother ad breaks" plays at most this much further behind live. */
         private const val MAX_CUSHION_MS = 30_000L

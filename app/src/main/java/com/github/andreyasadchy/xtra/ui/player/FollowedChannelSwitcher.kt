@@ -17,10 +17,16 @@ object FollowedChannelSwitcher {
     @Volatile
     private var cache: Pair<Long, List<Stream>>? = null
 
-    /** The live followed channels, from the cache if it's recent. */
+    /**
+     * The live followed channels, from the cache if it's recent. If loading fails, the last list
+     * (however old) is used and nothing is cached, so the next press tries again.
+     */
     suspend fun liveFollowed(context: Context): List<Stream> {
-        cache?.takeIf { SystemClock.elapsedRealtime() - it.first < CACHE_MS }?.let { return it.second }
-        return TvFollowedStreams.load(context).also { cache = SystemClock.elapsedRealtime() to it }
+        val cached = cache
+        cached?.takeIf { SystemClock.elapsedRealtime() - it.first < CACHE_MS }?.let { return it.second }
+        val loaded = TvFollowedStreams.load(context) ?: return cached?.second ?: emptyList()
+        cache = SystemClock.elapsedRealtime() to loaded
+        return loaded
     }
 
     /**
