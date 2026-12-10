@@ -46,6 +46,10 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
     /** Ads were skipped since the last appended segment. */
     private var pendingGap = false
 
+    /** Segments left out because they were in the other format (fMP4 or TS) than the playlist. */
+    var formatMismatches = 0
+        private set
+
     /** Segments added by the last [update]; 0 means the player got nothing new to play. */
     var appended = 0
         private set
@@ -104,6 +108,16 @@ class PlaylistStitcher(private val maxWindow: Int = 120) {
                     if (inf == null) continue
                     if ((adsPresent && !inf.endsWith(",live")) || AdMarkers.isAdUri(line)) {
                         gap = true
+                        continue
+                    }
+                    // fMP4 (EXT-X-MAP) and TS segments can't be mixed: an EXT-X-MAP applies to every
+                    // later segment, even after a discontinuity, so TS after fMP4 (a 1440p HEVC/AV1
+                    // stream filled from an H.264 backup) would be read with the wrong init segment
+                    // and playback gets stuck. Such segments are left out, like ads.
+                    val last = window.lastOrNull()
+                    if (last != null && (last.map != null) != (currentMap != null)) {
+                        gap = true
+                        formatMismatches++
                         continue
                     }
                     val uri = resolve(baseUrl, line)

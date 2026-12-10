@@ -476,6 +476,51 @@ class ConsensusAdBlockerTest {
     }
 
     @Test
+    fun tsSegmentsNeverFollowFragmentedMp4() {
+        // 1440p HEVC/AV1 is fMP4, but a standby may only have the quality in H.264, which is TS.
+        // An EXT-X-MAP applies to every later segment, so a TS segment after fMP4 ones would be
+        // read with the fMP4 init segment and playback gets stuck: the standby's TS segments must
+        // never be put after fMP4 ones. The break is left out instead, and playback continues.
+        val polls = polls("midroll-2adpod-2026-12-03").map { it.replaceFirst("#EXT-X-PROGRAM-DATE-TIME", "#EXT-X-MAP:URI=\"init-primary.mp4\"\n#EXT-X-PROGRAM-DATE-TIME") }
+        val recording = Recording(polls)
+        val world = StandbyWorld(recording)
+        val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val blocker = ConsensusAdBlocker(
+            fetchText = { url ->
+                if (url.endsWith("/master.m3u8")) master(url.substringBeforeLast('/') + "/1080p60.m3u8")
+                else world.media("popout") // TS: no EXT-X-MAP
+            },
+            loadStandbyMasterUrl = { playerType, _ -> "https://standby.example/$playerType/master.m3u8" },
+            settings = ConsensusAdBlocker.Settings(standbyTypes = listOf("popout" to "web"), spareTypes = emptyList()),
+            log = { logs.add(it) },
+        )
+        blocker.onMultivariantPlaylist(master(PRIMARY_URL), "https://usher.example/master.m3u8")
+        Thread.sleep(300)
+        val checker = HlsChecker()
+        var liveAfterBreak = 0
+        var sawAd = false
+        for ((index, poll) in polls.withIndex()) {
+            world.poll = index
+            val out = blocker.onMediaPlaylist(poll, PRIMARY_URL)
+            checker.check(out)
+            var mapSeen = false
+            val lines = out.lines()
+            for ((i, line) in lines.withIndex()) {
+                if (line.startsWith("#EXT-X-MAP:")) mapSeen = true
+                if (!line.startsWith("#EXTINF")) continue
+                val uri = lines[i + 1]
+                if (mapSeen) assertTrue("TS segment $uri after fMP4 ones (refresh $index)", !uri.contains("standby.example"))
+            }
+            sawAd = sawAd || poll.lines().any { it.startsWith("#EXTINF:") && it.substringAfter(',') != "live" }
+            if (sawAd && lines.any { it.startsWith("#EXTINF") }) liveAfterBreak++
+        }
+        assertTrue(checker.played.keys.none { it in recording.adUris })
+        assertTrue(checker.played.keys.none { it.contains("standby.example") })
+        assertTrue("playback continues after the break", liveAfterBreak > 0)
+        assertTrue(logs.any { it.contains("can't be mixed") })
+    }
+
+    @Test
     fun recordingFillsABreakNoSessionCanCover() {
         // No standby, so the recorded session's ad can't be covered: the broadcast's recording
         // (10 s segments, 6 s behind live) is played until the live video is back.
