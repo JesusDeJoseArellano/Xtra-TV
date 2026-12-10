@@ -100,4 +100,17 @@ class AdMarkersTest {
         assertTrue(out.contains("live-a.ts"))
         assertTrue(out.contains("live-b.ts"))
     }
+
+    @Test
+    fun stitcherNeverPutsTsAfterFragmentedMp4() {
+        val stitcher = PlaylistStitcher()
+        val fmp4 = playlist("#EXT-X-MAP:URI=\"https://video-edge.example.net/init.mp4\"",
+            "#EXT-X-PROGRAM-DATE-TIME:2026-12-09T20:00:00.000Z", "#EXTINF:2.000,live", "https://video-edge.example.net/v1/segment/a.mp4")
+        stitcher.update(fmp4, base, "primary", adsPresent = false)
+        val ts = playlist("#EXT-X-PROGRAM-DATE-TIME:2026-12-09T20:00:02.000Z", "#EXTINF:2.000,live", "https://backup.example.net/v1/segment/b.ts")
+        val out = stitcher.update(ts, "https://backup.example.net/v1/playlist/x.m3u8", "backup", adsPresent = false)
+        assertFalse(out.contains("b.ts"))
+        assertTrue(out.contains("a.mp4"))
+        assertEquals(1, stitcher.formatMismatches)
+    }
 }

@@ -82,6 +82,8 @@ class ConsensusTimeline(
         /** The number each session's segment was last seen with (session + URL), to drop it from [memory] if Twitch renumbers it. */
         val numberOf = HashMap<String, Long>()
         /** Segments already played: never played twice, whatever number Twitch gives them later. */
+        /** Formats already reported as not fitting this quality's playlist (logged once each). */
+        val formatMismatchLogged = HashSet<String>()
         val played = object : LinkedHashMap<String, Boolean>(512, 0.75f, false) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > PLAYED_KEPT
         }
@@ -285,7 +287,7 @@ class ConsensusTimeline(
             log("every session is in an ad: waiting" + (s?.let { " at segment $it" } ?: ""))
         }
         if (archive != null && (inArchive || nowMs - since >= archiveAfterMs)) {
-            val next = nextArchiveSegment(last, archive) ?: return false
+            val next = nextArchiveSegment(last, archive)?.takeIf { fitsFormat(out, it.mapTag) } ?: return false
             if (!inArchive) log("filling the break from the broadcast's recording" + (s?.let { ", ${"%.1f".format(java.util.Locale.US, behindLive(next, it))}s behind live" } ?: " (every session opened on an ad)"))
             inArchive = true
             val gap = gapSinceLast || (last is Item.Archive && abs(next.offsetSec - (last.offsetSec + last.durationSec)) > ARCHIVE_SLACK_SEC)
@@ -346,7 +348,7 @@ class ConsensusTimeline(
                     Resolved(segment.uri, segment.mapTag, segment.keyTag)
                 }
             }
-            is Item.Archive -> archive?.firstOrNull { abs(it.offsetSec - item.offsetSec) <= ARCHIVE_SLACK_SEC }?.let { Resolved(it.uri, it.mapTag, null) }
+            is Item.Archive -> archive?.firstOrNull { abs(it.offsetSec - item.offsetSec) <= ARCHIVE_SLACK_SEC && fitsFormat(out, it.mapTag) }?.let { Resolved(it.uri, it.mapTag, null) }
         }
     }
 
@@ -374,7 +376,25 @@ class ConsensusTimeline(
     }
 
     private fun unplayed(out: Output, s: Long): Map<String, LiveSequencer.LiveSegment>? {
-        return out.memory[s]?.filterValues { !out.played.containsKey(it.uri) }?.takeIf { it.isNotEmpty() }
+        return out.memory[s]?.filterValues { !out.played.containsKey(it.uri) && fitsFormat(out, it.mapTag, s) }?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Whether a segment can follow this quality's playlist: fMP4 (with an `EXT-X-MAP` init
+     * segment) after fMP4, TS (without) after TS. They can't be mixed, because an `EXT-X-MAP`
+     * applies to every later segment of the playlist, even across a discontinuity: TS segments
+     * after fMP4 ones would be read with the fMP4 init segment and playback gets stuck. That's
+     * what happened at 1440p (HEVC or AV1, in fMP4) when a session only had H.264 (in TS). A
+     * segment that doesn't fit counts as missing, so it's left out like an ad.
+     */
+    private fun fitsFormat(out: Output, mapTag: String?, s: Long? = null): Boolean {
+        val fmp4 = out.entries.lastOrNull()?.let { it.mapTag != null } ?: return true
+        if (fmp4 == (mapTag != null)) return true
+        if (out.formatMismatchLogged.add(if (mapTag != null) "fmp4" else "ts")) {
+            log("[${out.name}] " + (if (s != null) "segment $s: " else "") + "a source has this quality only as ${if (mapTag != null) "fMP4" else "TS"}, " +
+                    "the playlist is ${if (fmp4) "fMP4" else "TS"}: not used (they can't be mixed)")
+        }
+        return false
     }
 
     /** The session to take segment [s] from, if any has it: [preferred] if it can. */
