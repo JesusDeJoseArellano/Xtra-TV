@@ -32,9 +32,9 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - If drops don't progress, turn on Settings › Playback › Show ads on streams with drops
 - Link your game accounts at [twitch.tv/drops/campaigns](https://www.twitch.tv/drops/campaigns) first; most campaigns need it
 
-**Channel points** (Settings › Chat › Collect points, on by default; needs a login)
+**Channel points** (Settings › Chat › Collect channel points automatically, on by default; needs a login)
 - While a live stream plays, Xtra TV earns the regular watch time points and claims the bonus chest automatically, even with chat hidden
-- To see a message when a bonus is claimed, turn on Settings › Chat › Notify about points
+- To see a message when a bonus is claimed, turn on Settings › Chat › Notify when earning channel points
 
 **Ad blocking for live streams** (Settings › Playback › Block ads, on by default)
 - When a stream opens, Xtra TV picks a Twitch player type that has no ads, which skips most pre-roll ads
