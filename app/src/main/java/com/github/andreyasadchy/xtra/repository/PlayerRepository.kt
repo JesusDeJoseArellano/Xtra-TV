@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.repository
 
 import android.annotation.SuppressLint
 import android.net.http.HttpEngine
+import android.os.SystemClock
 import android.util.Base64
 import androidx.core.net.toUri
 import com.github.andreyasadchy.xtra.BuildConfig
@@ -52,6 +53,8 @@ import java.util.concurrent.ExecutorService
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.uuid.Uuid
+
+private const val SPADE_URL_CACHE_MS = 60 * 60 * 1000L
 
 class PlayerRepository(
     private val httpEngine: Lazy<HttpEngine?>,
@@ -273,8 +276,17 @@ class PlayerRepository(
         }
     }
 
+    /**
+     * Xtra TV: the spade (event) URL and when it was found. Finding it downloads the channel page
+     * and Twitch's settings script, so it's kept for [SPADE_URL_CACHE_MS] instead of being looked
+     * up again for every minute-watched event.
+     */
+    @Volatile
+    private var spadeUrlCache: Pair<String, Long>? = null
+
     suspend fun sendMinuteWatched(networkLibrary: String?, userId: String?, streamId: String?, channelId: String?, channelLogin: String?) = withContext(Dispatchers.IO) {
-        val pageResponse = channelLogin?.let {
+        val cachedSpadeUrl = spadeUrlCache?.takeIf { SystemClock.elapsedRealtime() - it.second < SPADE_URL_CACHE_MS }?.first
+        val pageResponse = if (cachedSpadeUrl != null) null else channelLogin?.let {
             val pageUrl = "https://www.twitch.tv/${channelLogin}"
             when {
                 networkLibrary == C.HTTP_ENGINE && httpEngine.value != null -> @SuppressLint("NewApi") {
@@ -318,9 +330,9 @@ class PlayerRepository(
                 }
             }
         }
-        if (!pageResponse.isNullOrBlank()) {
+        if (cachedSpadeUrl != null || !pageResponse.isNullOrBlank()) {
             val settingsRegex = Regex("https://[\\w.]+/config/settings\\.\\w+?\\.js")
-            val settingsUrl = settingsRegex.find(pageResponse)?.value
+            val settingsUrl = if (cachedSpadeUrl != null) null else pageResponse?.let { settingsRegex.find(it)?.value }
             val settingsResponse = settingsUrl?.let {
                 when {
                     networkLibrary == C.HTTP_ENGINE && httpEngine.value != null -> @SuppressLint("NewApi") {
@@ -364,9 +376,11 @@ class PlayerRepository(
                     }
                 }
             }
-            if (!settingsResponse.isNullOrBlank()) {
+            if (cachedSpadeUrl != null || !settingsResponse.isNullOrBlank()) {
                 val spadeRegex = Regex("\"(?:beacon_url|spade_url)\":\"(.*?)\"")
-                val spadeUrl = spadeRegex.find(settingsResponse)?.groups?.get(1)?.value
+                val spadeUrl = cachedSpadeUrl ?: settingsResponse?.let { spadeRegex.find(it)?.groups?.get(1)?.value }?.takeIf { it.isNotBlank() }?.also {
+                    spadeUrlCache = it to SystemClock.elapsedRealtime()
+                }
                 if (!spadeUrl.isNullOrBlank()) {
                     val body = buildJsonObject {
                         put("event", "minute-watched")

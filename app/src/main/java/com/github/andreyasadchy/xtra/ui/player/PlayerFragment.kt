@@ -79,6 +79,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -689,9 +691,22 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    /**
+     * Coroutines launched by [start]. start() runs again every time the service reconnects
+     * (each onStart, e.g. after the TV screensaver or Home), so the previous ones are cancelled
+     * first; otherwise every collector would run once more after each return to the app.
+     */
+    private val startJobs = mutableListOf<Job>()
+
+    private fun launchStartJob(block: suspend CoroutineScope.() -> Unit) {
+        startJobs.add(viewLifecycleOwner.lifecycleScope.launch(block = block))
+    }
+
     fun start() {
+        startJobs.forEach { it.cancel() }
+        startJobs.clear()
         with(binding) {
-            viewLifecycleOwner.lifecycleScope.launch {
+            launchStartJob {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     playbackService?.integrity?.collect {
                         (requireActivity() as? MainActivity)?.getNewIntegrityToken(it, childFragmentManager)
@@ -883,7 +898,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             }
                         }
                     }
-                    viewLifecycleOwner.lifecycleScope.launch {
+                    launchStartJob {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.stream.collectLatest { stream ->
                                 if (stream != null) {
@@ -917,7 +932,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             }
                         }
                     }
-                    viewLifecycleOwner.lifecycleScope.launch {
+                    launchStartJob {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.unlistedVideoQualities.collectLatest { qualities ->
                                 if (qualities != null) {
@@ -981,7 +996,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 }
                 if (playbackService?.type == BasePlaybackService.VIDEO) {
                     if (!playbackService?.videoId.isNullOrBlank() && (requireContext().prefs().getBoolean(C.PLAYER_GAMES_BUTTON, true) || requireContext().prefs().getBoolean(C.PLAYER_MENU_GAMES, false))) {
-                        viewLifecycleOwner.lifecycleScope.launch {
+                        launchStartJob {
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 viewModel.gamesList.collectLatest { list ->
                                     if (!list.isNullOrEmpty()) {
@@ -1004,7 +1019,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     if (!videoId.isNullOrBlank()) {
                         binding.watchVideo.visibility = View.VISIBLE
                         binding.watchVideo.setOnClickListener {
-                            viewLifecycleOwner.lifecycleScope.launch {
+                            launchStartJob {
                                 val offset = playbackService?.videoOffsetSeconds?.let {
                                     (it * 1000) + (getCurrentPosition() ?: 0)
                                 } ?: 0
@@ -1088,7 +1103,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 }
                             }
                         }
-                        viewLifecycleOwner.lifecycleScope.launch {
+                        launchStartJob {
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 viewModel.isFollowing.collectLatest {
                                     if (it != null) {
@@ -1101,7 +1116,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 }
                             }
                         }
-                        viewLifecycleOwner.lifecycleScope.launch {
+                        launchStartJob {
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 viewModel.follow.collectLatest { pair ->
                                     if (pair != null) {
