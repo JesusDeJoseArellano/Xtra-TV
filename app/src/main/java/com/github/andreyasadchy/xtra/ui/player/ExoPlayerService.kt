@@ -108,6 +108,7 @@ class ExoPlayerService : BasePlaybackService() {
     /** Live stream sessions: the ad-free start, ad blocking, Channel up / down prefetch. */
     private val liveSessions by lazy { LiveStreamSessions(this, xtraModule, lifecycleScope, ::getStreamPlaylistUrl) }
     private var dropsWatcher: DropsWatcher? = null
+    private var pointsWatcher: PointsWatcher? = null
 
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var sleepTimer: Timer? = null
@@ -740,12 +741,25 @@ class ExoPlayerService : BasePlaybackService() {
             isWatching = { login -> type == STREAM && this.channelLogin.equals(login, true) && player?.isPlaying == true },
             onClaimed = { rewards -> serviceListener?.toast(getString(R.string.drop_claimed, rewards), Toast.LENGTH_LONG) }
         ).also { dropsWatcher = it }
+        // Xtra TV: collect channel points while watching (chat's collector needs a website login)
+        val points = pointsWatcher ?: PointsWatcher(this, xtraModule, lifecycleScope,
+            isWatching = { login -> type == STREAM && this.channelLogin.equals(login, true) && player?.isPlaying == true },
+            streamId = { streamId },
+            onClaimed = {
+                if (prefs().getBoolean(C.CHAT_POINTS_NOTIFY, false)) {
+                    serviceListener?.toast(getString(R.string.points_claimed), Toast.LENGTH_SHORT)
+                }
+            }
+        ).also { pointsWatcher = it }
         val adFilterEnabled = liveSessions.isAdFilterEnabled() && channelId?.let { drops.showAdsForDrops(it) } != true
         if (adFilterEnabled) {
             liveSessions.prepareAdFilter()
         }
         channelLogin?.let { channelLogin ->
-            channelId?.let { drops.start(it, channelLogin) }
+            channelId?.let {
+                drops.start(it, channelLogin)
+                points.start(it, channelLogin)
+            }
             if (restart || qualities.isNullOrEmpty()) {
                 playlistUrl = if (adFilterEnabled) {
                     liveSessions.getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
@@ -1943,6 +1957,7 @@ class ExoPlayerService : BasePlaybackService() {
     override fun onDestroy() {
         super.onDestroy()
         dropsWatcher?.stop()
+        pointsWatcher?.stop()
         player?.release()
         session?.release()
         bitmapLoadJob?.cancel()

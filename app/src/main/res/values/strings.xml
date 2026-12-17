@@ -653,4 +653,5 @@
     <string name="drops_empty" tools:ignore="MissingTranslation">No drops in progress. Watch a stream with drops for a while to start one.</string>
     <string name="drops_login" tools:ignore="MissingTranslation">Log in to see your drops.</string>
     <string name="drops_error" tools:ignore="MissingTranslation">Couldn\'t load your drops. Try again later.</string>
+    <string name="points_claimed" tools:ignore="MissingTranslation">Bonus channel points claimed</string>
 </resources>

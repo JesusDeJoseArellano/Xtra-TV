@@ -32,6 +32,10 @@ An **unofficial** fork of [Xtra](https://github.com/crackededed/Xtra), the Twitc
 - If drops don't progress, turn on Settings › Playback › Show ads on streams with drops
 - Link your game accounts at [twitch.tv/drops/campaigns](https://www.twitch.tv/drops/campaigns) first; most campaigns need it
 
+**Channel points** (Settings › Chat › Collect points, on by default; needs a login)
+- While a live stream plays, Xtra TV earns the regular watch time points and claims the bonus chest automatically, even with chat hidden
+- To see a message when a bonus is claimed, turn on Settings › Chat › Notify about points
+
 **Ad blocking for live streams** (Settings › Playback › Block ads, on by default)
 - When a stream opens, Xtra TV picks a Twitch player type that has no ads, which skips most pre-roll ads
 - **Combined method** (default, Settings › Playback › Ad blocking method): besides your own session, Xtra TV keeps two signed-out backup sessions of the same stream (the embed player and the PlayStation player, which got far fewer ads than the normal player in tests). The stream is built 2 seconds at a time from whichever session has live video at that moment, matched by Twitch's own segment numbers, so an ad in one session is simply never used. If every session has an ad at the same moment, the classic method's ways out take over: your ad break proxy if you set one, extra sessions (popout, mobile web, Android autoplay), then the broadcast's live recording, played until a session is live again. No ad segment is ever played

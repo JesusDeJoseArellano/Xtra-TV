@@ -1195,7 +1195,9 @@ class ChatViewModel(
                         gqlWebToken
                     } else null
                 },
-                collectPoints = collectPoints,
+                // Xtra TV: the player sends watch time and claims the bonus chest (PointsWatcher);
+                // collectPoints below still joins raids
+                collectPoints = false,
                 showRaids = applicationContext.prefs().getBoolean(C.CHAT_RAIDS_SHOW, true),
                 showPolls = applicationContext.prefs().getBoolean(C.CHAT_POLLS_SHOW, true),
                 showPredictions = applicationContext.prefs().getBoolean(C.CHAT_PREDICTIONS_SHOW, true),
