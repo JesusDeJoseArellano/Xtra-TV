@@ -75,6 +75,12 @@
         android:id="@+id/action_global_searchPagerFragment"
         app:destination="@id/searchPagerFragment" />
     <fragment
+        android:id="@+id/dropsFragment"
+        android:name="com.github.andreyasadchy.xtra.ui.drops.DropsFragment" />
+    <action
+        android:id="@+id/action_global_dropsFragment"
+        app:destination="@id/dropsFragment" />
+    <fragment
         android:id="@+id/gamePagerFragment"
         android:name="com.github.andreyasadchy.xtra.ui.game.GamePagerFragment">
         <argument

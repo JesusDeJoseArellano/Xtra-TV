@@ -11,6 +11,13 @@
         app:showAsAction="ifRoom"
         tools:visible="true" />
     <item
+        android:id="@+id/drops"
+        android:icon="@drawable/baseline_redeem_black_24"
+        android:title="@string/drops"
+        android:visible="false"
+        app:iconTint="?attr/colorControlNormal"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/search"
         android:icon="@drawable/baseline_search_black_24"
         android:title="@string/search"

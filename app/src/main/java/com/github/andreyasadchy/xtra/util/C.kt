@@ -186,6 +186,8 @@ object C {
     const val PLAYER_MOVE_FREELY = "player_move_freely"
     const val PLAYER_KEEP_CHAT_OPEN = "player_keep_chat_open"
     const val PLAYER_AD_FILTER = "player_ad_filter"
+    const val PLAYER_EARN_DROPS = "player_earn_drops"
+    const val PLAYER_DROPS_SHOW_ADS = "player_drops_show_ads"
     const val PLAYER_MATCH_FRAME_RATE = "player_match_frame_rate"
     const val PLAYER_LOWER_QUALITY_ON_DROPS = "player_lower_quality_on_drops"
     const val PLAYER_QUALITY_CAP = "player_quality_cap"

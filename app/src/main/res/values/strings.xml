@@ -639,4 +639,18 @@
     <string name="ad_filter_log_save_failed">Couldn\'t save the log: %1$s</string>
     <string name="ad_filter_log_share">Share</string>
     <string name="ad_filter_log_share_failed">No app on this TV can receive the log. Try Save to Downloads.</string>
+    <string name="earn_drops" tools:ignore="MissingTranslation">Earn drops</string>
+    <string name="earn_drops_summary" tools:ignore="MissingTranslation">While a stream with drops plays, let Twitch know you\'re watching, and claim finished drops automatically. Needs a login.</string>
+    <string name="drops_show_ads" tools:ignore="MissingTranslation">Show ads on streams with drops</string>
+    <string name="drops_show_ads_summary" tools:ignore="MissingTranslation">Turn off ad blocking on streams with drops. Only needed if drops don\'t progress with ad blocking on.</string>
+    <string name="drop_claimed" tools:ignore="MissingTranslation">Drop claimed: %s</string>
+    <string name="drops" tools:ignore="MissingTranslation">Drops</string>
+    <string name="drops_claim" tools:ignore="MissingTranslation">Claim</string>
+    <string name="drops_claimed" tools:ignore="MissingTranslation">Claimed</string>
+    <string name="drops_claim_failed" tools:ignore="MissingTranslation">Couldn\'t claim the drop. Try again later.</string>
+    <string name="drops_minutes" tools:ignore="MissingTranslation">%1$d / %2$d min</string>
+    <string name="drops_not_linked" tools:ignore="MissingTranslation">Link your game account at twitch.tv/drops/campaigns for this drop to count.</string>
+    <string name="drops_empty" tools:ignore="MissingTranslation">No drops in progress. Watch a stream with drops for a while to start one.</string>
+    <string name="drops_login" tools:ignore="MissingTranslation">Log in to see your drops.</string>
+    <string name="drops_error" tools:ignore="MissingTranslation">Couldn\'t load your drops. Try again later.</string>
 </resources>

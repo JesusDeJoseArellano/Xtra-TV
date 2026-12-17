@@ -108,6 +108,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -737,6 +738,44 @@ class GraphQLRepository(
     suspend fun loadQueryVideoPlaybackAccessToken(networkLibrary: String?, headers: Map<String, String>, videoId: String, platform: String, playerType: String): ApolloResponse<VideoPlaybackAccessTokenQuery.Data> = withContext(Dispatchers.IO) {
         val query = VideoPlaybackAccessTokenQuery(videoId, platform, playerType)
         sendQuery(networkLibrary, headers, query)
+    }
+
+    // Xtra TV: Twitch Drops. Persisted queries of Twitch's own clients (the same ones
+    // TwitchDropsMiner uses); raw JSON responses are read by TwitchDrops.
+
+    private fun persistedQueryBody(operationName: String, hash: String, variables: JsonObjectBuilder.() -> Unit): String {
+        return buildJsonObject {
+            putJsonObject("extensions") {
+                putJsonObject("persistedQuery") {
+                    put("sha256Hash", hash)
+                    put("version", 1)
+                }
+            }
+            put("operationName", operationName)
+            putJsonObject("variables", variables)
+        }.toString()
+    }
+
+    /** Drop campaigns that can be earned by watching this channel now. */
+    suspend fun loadAvailableDrops(networkLibrary: String?, headers: Map<String, String>, channelId: String): String {
+        return sendPersistedQuery(networkLibrary, headers, persistedQueryBody("DropsHighlightService_AvailableDrops", "782dad0f032942260171d2d80a654f88bdd0c5a9dddc392e9bc92218a0f42d20") {
+            put("channelID", channelId)
+        })
+    }
+
+    /** The logged in user's drop campaigns in progress, with each drop's progress. */
+    suspend fun loadDropsInventory(networkLibrary: String?, headers: Map<String, String>): String {
+        return sendPersistedQuery(networkLibrary, headers, persistedQueryBody("Inventory", "8337eb8541b314040b0edde0c09c5c7a2783ba1960aa9edfbf3bac16d0fec404") {
+            put("fetchRewardCampaigns", false)
+        })
+    }
+
+    suspend fun claimDropRewards(networkLibrary: String?, headers: Map<String, String>, dropInstanceId: String): String {
+        return sendPersistedQuery(networkLibrary, headers, persistedQueryBody("DropsPage_ClaimDropRewards", "a455deea71bdc9015b78eb49f4acfbce8baa7ccbedd28e549bb025bd0f751930") {
+            putJsonObject("input") {
+                put("dropInstanceID", dropInstanceId)
+            }
+        })
     }
 
     fun getPlaybackAccessTokenRequestBody(login: String?, vodId: String?, platform: String?, playerType: String?): String {

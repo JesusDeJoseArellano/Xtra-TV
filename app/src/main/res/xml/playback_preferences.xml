@@ -3,6 +3,23 @@
 
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:key="player_earn_drops"
+        android:summary="@string/earn_drops_summary"
+        android:title="@string/earn_drops"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:dependency="player_earn_drops"
+        android:key="player_drops_show_ads"
+        android:summary="@string/drops_show_ads_summary"
+        android:title="@string/drops_show_ads"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="player_ad_filter"
         android:summary="@string/ad_filter_summary"
         android:title="@string/ad_filter"

@@ -107,6 +107,7 @@ class ExoPlayerService : BasePlaybackService() {
 
     /** Live stream sessions: the ad-free start, ad blocking, Channel up / down prefetch. */
     private val liveSessions by lazy { LiveStreamSessions(this, xtraModule, lifecycleScope, ::getStreamPlaylistUrl) }
+    private var dropsWatcher: DropsWatcher? = null
 
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var sleepTimer: Timer? = null
@@ -734,12 +735,19 @@ class ExoPlayerService : BasePlaybackService() {
     }
 
     private suspend fun loadStream(restorePauseState: Boolean = false, restart: Boolean = false) {
-        if (liveSessions.isAdFilterEnabled()) {
+        // Xtra TV: earn drops while watching, and optionally no ad blocking on streams with drops
+        val drops = dropsWatcher ?: DropsWatcher(this, xtraModule, lifecycleScope,
+            isWatching = { login -> type == STREAM && this.channelLogin.equals(login, true) && player?.isPlaying == true },
+            onClaimed = { rewards -> serviceListener?.toast(getString(R.string.drop_claimed, rewards), Toast.LENGTH_LONG) }
+        ).also { dropsWatcher = it }
+        val adFilterEnabled = liveSessions.isAdFilterEnabled() && channelId?.let { drops.showAdsForDrops(it) } != true
+        if (adFilterEnabled) {
             liveSessions.prepareAdFilter()
         }
         channelLogin?.let { channelLogin ->
+            channelId?.let { drops.start(it, channelLogin) }
             if (restart || qualities.isNullOrEmpty()) {
-                playlistUrl = if (liveSessions.isAdFilterEnabled()) {
+                playlistUrl = if (adFilterEnabled) {
                     liveSessions.getAdFreeStreamPlaylistUrl(channelLogin) ?: getStreamPlaylistUrl(channelLogin)
                 } else {
                     liveSessions.takePrefetched(channelLogin)?.get(liveSessions.configuredStartType()) ?: getStreamPlaylistUrl(channelLogin)
@@ -749,7 +757,7 @@ class ExoPlayerService : BasePlaybackService() {
             if (url != null) {
                 player?.let { player ->
                     val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
-                    val adFilter = if (liveSessions.isAdFilterEnabled()) {
+                    val adFilter = if (adFilterEnabled) {
                         liveSessions.createAdFilter(channelLogin) { ads ->
                             if (ads) {
                                 lifecycleScope.launch {
@@ -1934,6 +1942,7 @@ class ExoPlayerService : BasePlaybackService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        dropsWatcher?.stop()
         player?.release()
         session?.release()
         bitmapLoadJob?.cancel()
