@@ -25,7 +25,6 @@ abstract class BasePlaybackService : LifecycleService() {
     var streamId: String? = null
     var videoId: String? = null
     var clipId: String? = null
-    var offlineVideoId: Int? = null
     var channelId: String? = null
     var channelLogin: String? = null
     var channelName: String? = null
@@ -52,7 +51,6 @@ abstract class BasePlaybackService : LifecycleService() {
     var restorePlaylist = false
     var skipAccessToken = false
 
-    var chatUrl: String? = null
     var started = false
     var loaded = false
 
@@ -64,7 +62,6 @@ abstract class BasePlaybackService : LifecycleService() {
             streamId = savedState.streamId
             videoId = savedState.videoId
             clipId = savedState.clipId
-            offlineVideoId = savedState.offlineVideoId
             channelId = savedState.channelId
             channelLogin = savedState.channelLogin
             channelName = savedState.channelName
@@ -103,7 +100,6 @@ abstract class BasePlaybackService : LifecycleService() {
             streamId = streamId,
             videoId = videoId,
             clipId = clipId,
-            offlineVideoId = offlineVideoId,
             channelId = channelId,
             channelLogin = channelLogin,
             channelName = channelName,
@@ -195,6 +191,5 @@ abstract class BasePlaybackService : LifecycleService() {
         const val STREAM = "stream"
         const val VIDEO = "video"
         const val CLIP = "clip"
-        const val OFFLINE_VIDEO = "offlineVideo"
     }
 }

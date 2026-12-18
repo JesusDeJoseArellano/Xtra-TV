@@ -691,45 +691,6 @@ class ExoPlayerService : BasePlaybackService() {
                     serviceListener?.started()
                     loadClip(restorePauseState)
                 }
-                OFFLINE_VIDEO -> {
-                    offlineVideoId?.let { id ->
-                        val video = xtraModule.offlineVideosRepository.getById(id)
-                        if (video != null) {
-                            val playbackPosition = if (prefs().getBoolean(C.PLAYER_USE_VIDEO_POSITIONS, true)) {
-                                video.lastWatchPosition
-                            } else {
-                                null
-                            } ?: savedPosition ?: 0
-                            chatUrl = video.chatUrl
-                            started = true
-                            serviceListener?.started()
-                            if (qualities.isNullOrEmpty()) {
-                                qualities = listOf(
-                                    VideoQuality(VideoQuality.SOURCE_QUALITY, url = video.url),
-                                    VideoQuality(VideoQuality.AUDIO_ONLY_QUALITY),
-                                )
-                                setDefaultQuality()
-                            }
-                            serviceListener?.changePlayerMode()
-                            val url = quality?.url ?: qualities?.firstOrNull()?.url
-                            if (url != null) {
-                                player?.let { player ->
-                                    if (quality?.name == VideoQuality.AUDIO_ONLY_QUALITY) {
-                                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                            setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                                        }.build()
-                                    }
-                                    player.setMediaItem(MediaItem.fromUri(url))
-                                    player.volume = prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
-                                    player.setPlaybackSpeed(prefs().getFloat(C.PLAYER_SPEED, 1f))
-                                    player.prepare()
-                                    player.playWhenReady = true
-                                    player.seekTo(playbackPosition)
-                                }
-                            }
-                        }
-                    }
-                }
                 else -> stopSelf()
             }
         }
@@ -1878,13 +1839,6 @@ class ExoPlayerService : BasePlaybackService() {
                                 }
                             }
                         }
-                        OFFLINE_VIDEO -> {
-                            offlineVideoId?.let {
-                                runBlocking {
-                                    xtraModule.offlineVideosRepository.updatePosition(it, player.currentPosition)
-                                }
-                            }
-                        }
                     }
                 }
                 runBlocking {
@@ -1907,13 +1861,6 @@ class ExoPlayerService : BasePlaybackService() {
                                 videoId?.toLongOrNull()?.let {
                                     runBlocking {
                                         xtraModule.playerRepository.saveVideoPosition(VideoPosition(it, currentPosition))
-                                    }
-                                }
-                            }
-                            OFFLINE_VIDEO -> {
-                                offlineVideoId?.let {
-                                    runBlocking {
-                                        xtraModule.offlineVideosRepository.updatePosition(it, currentPosition)
                                     }
                                 }
                             }

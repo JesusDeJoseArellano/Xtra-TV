@@ -9,7 +9,6 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.repository.AuthRepository
-import com.github.andreyasadchy.xtra.repository.BookmarksRepository
 import com.github.andreyasadchy.xtra.repository.ChannelSortRepository
 import com.github.andreyasadchy.xtra.repository.GameSortRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
@@ -17,7 +16,6 @@ import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.LocalChannelFollowsRepository
 import com.github.andreyasadchy.xtra.repository.LocalGameFollowsRepository
 import com.github.andreyasadchy.xtra.repository.NotificationsRepository
-import com.github.andreyasadchy.xtra.repository.OfflineVideosRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.repository.RecentSearchesRepository
 import com.github.andreyasadchy.xtra.repository.SavedFiltersRepository
@@ -289,6 +287,12 @@ class XtraModule(application: Application) {
                 Migration(40, 41) { db ->
                     db.execSQL("UPDATE videos SET lastSegmentUrl = NULL")
                 },
+                Migration(41, 42) { db ->
+                    // Xtra TV: downloads and bookmarks were removed
+                    db.execSQL("DROP TABLE IF EXISTS videos")
+                    db.execSQL("DROP TABLE IF EXISTS bookmarks")
+                    db.execSQL("DROP TABLE IF EXISTS vod_bookmark_ignored_users")
+                },
             )
         }.build()
     }
@@ -297,9 +301,6 @@ class XtraModule(application: Application) {
         AuthRepository(httpEngine, cronetEngine, cronetExecutor, okHttpClient, json)
     }
 
-    val bookmarksRepository by lazy {
-        BookmarksRepository(database.bookmarks(), database.bookmarkIgnoredUsers(), database.offlineVideos())
-    }
 
     val channelSortRepository by lazy {
         ChannelSortRepository(database.channelSort())
@@ -318,7 +319,7 @@ class XtraModule(application: Application) {
     }
 
     val localChannelFollowsRepository by lazy {
-        LocalChannelFollowsRepository(database.localChannelFollows(), database.offlineVideos(), database.bookmarks())
+        LocalChannelFollowsRepository(database.localChannelFollows())
     }
 
     val localGameFollowsRepository by lazy {
@@ -329,9 +330,6 @@ class XtraModule(application: Application) {
         NotificationsRepository(database.shownNotifications(), database.notificationUsers(), graphQLRepository, helixRepository)
     }
 
-    val offlineVideosRepository by lazy {
-        OfflineVideosRepository(database.offlineVideos(), database.bookmarks())
-    }
 
     val playerRepository by lazy {
         PlayerRepository(httpEngine, cronetEngine, cronetExecutor, okHttpClient, json, database.recentEmotes(), database.translatedChannels(), database.videoPositions(), database.playbackStates(), graphQLRepository, helixRepository)

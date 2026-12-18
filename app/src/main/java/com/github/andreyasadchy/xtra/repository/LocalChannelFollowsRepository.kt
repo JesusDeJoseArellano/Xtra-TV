@@ -1,8 +1,6 @@
 package com.github.andreyasadchy.xtra.repository
 
-import com.github.andreyasadchy.xtra.db.BookmarksDao
 import com.github.andreyasadchy.xtra.db.LocalChannelFollowsDao
-import com.github.andreyasadchy.xtra.db.OfflineVideosDao
 import com.github.andreyasadchy.xtra.model.ui.LocalChannelFollow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,8 +8,6 @@ import java.io.File
 
 class LocalChannelFollowsRepository(
     private val localChannelFollowsDao: LocalChannelFollowsDao,
-    private val offlineVideosDao: OfflineVideosDao,
-    private val bookmarksDao: BookmarksDao,
 ) {
 
     suspend fun getAll() = withContext(Dispatchers.IO) {
@@ -37,11 +33,7 @@ class LocalChannelFollowsRepository(
     suspend fun deleteOldImages() = withContext(Dispatchers.IO) {
         localChannelFollowsDao.getAll().forEach { item ->
             item.channelLogo?.let {
-                if (it.isNotBlank()
-                    && !item.userId.isNullOrBlank()
-                    && bookmarksDao.getByUserId(item.userId).isEmpty()
-                    && offlineVideosDao.getByUserId(item.userId).isEmpty()
-                ) {
+                if (it.isNotBlank() && !item.userId.isNullOrBlank()) {
                     File(it).delete()
                 }
             }

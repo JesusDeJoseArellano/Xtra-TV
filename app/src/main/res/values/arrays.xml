@@ -75,10 +75,6 @@
         <item>2</item>
     </string-array>
 
-    <string-array name="spinnerStorage">
-        <item>@string/shared_storage</item>
-        <item>@string/app_storage</item>
-    </string-array>
 
     <string-array name="themeEntries">
         <item>@string/dynamic_dark</item>
@@ -216,11 +212,6 @@
         <item>2</item>
     </string-array>
 
-    <string-array name="followedEntries">
-        <item>@string/always</item>
-        <item>@string/when_logged_in</item>
-        <item>@string/never</item>
-    </string-array>
 
     <string-array name="chatFirstMsgEntries">
         <item>@string/chatFirstMsgEntries1</item>

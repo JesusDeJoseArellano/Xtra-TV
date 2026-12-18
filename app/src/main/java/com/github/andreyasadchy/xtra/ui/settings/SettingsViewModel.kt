@@ -24,7 +24,6 @@ import androidx.work.WorkManager
 import com.github.andreyasadchy.xtra.XtraApp
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.repository.NotificationsRepository
-import com.github.andreyasadchy.xtra.repository.OfflineVideosRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.repository.RecentSearchesRepository
 import com.github.andreyasadchy.xtra.ui.main.LiveNotificationWorker
@@ -58,7 +57,6 @@ import kotlin.time.Instant
 class SettingsViewModel(
     private val applicationContext: Context,
     private val playerRepository: PlayerRepository,
-    private val offlineVideosRepository: OfflineVideosRepository,
     private val recentSearchesRepository: RecentSearchesRepository,
     private val notificationsRepository: NotificationsRepository,
     private val appDatabase: AppDatabase,
@@ -78,7 +76,6 @@ class SettingsViewModel(
     fun deletePositions() {
         viewModelScope.launch {
             playerRepository.deleteVideoPositions()
-            offlineVideosRepository.deletePositions()
         }
     }
 
@@ -333,7 +330,7 @@ class SettingsViewModel(
             initializer {
                 val application = (this[APPLICATION_KEY] as XtraApp)
                 val xtraModule = application.xtraModule
-                SettingsViewModel(application.applicationContext, xtraModule.playerRepository, xtraModule.offlineVideosRepository, xtraModule.recentSearchesRepository, xtraModule.notificationsRepository, xtraModule.database, xtraModule.httpEngine, xtraModule.cronetEngine, xtraModule.cronetExecutor, xtraModule.okHttpClient, xtraModule.json)
+                SettingsViewModel(application.applicationContext, xtraModule.playerRepository, xtraModule.recentSearchesRepository, xtraModule.notificationsRepository, xtraModule.database, xtraModule.httpEngine, xtraModule.cronetEngine, xtraModule.cronetExecutor, xtraModule.okHttpClient, xtraModule.json)
             }
         }
     }

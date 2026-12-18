@@ -113,13 +113,6 @@ class GameVideosFragment : PagedListFragment(), Scrollable, Sortable, VideosSort
                 }
             }
         }
-        viewLifecycleOwner.lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.bookmarks.collectLatest {
-                    (pagingAdapter as VideosAdapter).setBookmarksList(it)
-                }
-            }
-        }
     }
 
     override fun setupSortBar(sortBar: SortBarBinding) {

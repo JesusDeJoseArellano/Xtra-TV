@@ -207,9 +207,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (arguments?.getBoolean(KEY_OFFLINE) == true) {
-            enableNetworkCheck = false
-        }
         super.onCreate(savedInstanceState)
         isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         requireActivity().onBackPressedDispatcher.addCallback(this, backPressedCallback)
@@ -702,6 +699,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         startJobs.add(viewLifecycleOwner.lifecycleScope.launch(block = block))
     }
 
+    // start() runs from onStart (on service connection): the coroutines from the previous call are
+    // cancelled first, so collectors don't pile up, which is what this lint check warns about
+    @SuppressLint("RepeatOnLifecycleWrongUsage")
     fun start() {
         startJobs.forEach { it.cancel() }
         startJobs.clear()
@@ -713,41 +713,39 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                 }
             }
-            if (playbackService?.type != BasePlaybackService.OFFLINE_VIDEO) {
-                viewModel.isFollowingChannel(
-                    requireContext().tokenPrefs().getString(C.USER_ID, null),
-                    playbackService?.channelId,
-                    playbackService?.channelLogin,
-                    requireContext().prefs().getString(C.UI_FOLLOW_BUTTON, "0")?.toIntOrNull() ?: 0,
-                    requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                    TwitchApiHelper.getGQLHeaders(requireContext(), true),
-                    TwitchApiHelper.getHelixHeaders(requireContext()),
-                )
-                when (playbackService?.type) {
-                    BasePlaybackService.STREAM -> {
-                        playbackService?.channelLogin?.let {
-                            viewModel.loadStreamInfo(
-                                channelId = playbackService?.channelId,
-                                channelLogin = it,
-                                viewerCount = playbackService?.viewerCount,
-                                loop = requireContext().prefs().getBoolean(C.CHAT_DISABLE, false) || !requireContext().prefs().getBoolean(C.CHAT_PUB_SUB_ENABLED, true),
-                                networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                                helixHeaders = TwitchApiHelper.getHelixHeaders(requireContext()),
-                                gqlHeaders = TwitchApiHelper.getGQLHeaders(requireContext()),
-                                enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
-                            )
-                        }
+            viewModel.isFollowingChannel(
+                requireContext().tokenPrefs().getString(C.USER_ID, null),
+                playbackService?.channelId,
+                playbackService?.channelLogin,
+                requireContext().prefs().getString(C.UI_FOLLOW_BUTTON, "0")?.toIntOrNull() ?: 0,
+                requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                TwitchApiHelper.getGQLHeaders(requireContext(), true),
+                TwitchApiHelper.getHelixHeaders(requireContext()),
+            )
+            when (playbackService?.type) {
+                BasePlaybackService.STREAM -> {
+                    playbackService?.channelLogin?.let {
+                        viewModel.loadStreamInfo(
+                            channelId = playbackService?.channelId,
+                            channelLogin = it,
+                            viewerCount = playbackService?.viewerCount,
+                            loop = requireContext().prefs().getBoolean(C.CHAT_DISABLE, false) || !requireContext().prefs().getBoolean(C.CHAT_PUB_SUB_ENABLED, true),
+                            networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                            helixHeaders = TwitchApiHelper.getHelixHeaders(requireContext()),
+                            gqlHeaders = TwitchApiHelper.getGQLHeaders(requireContext()),
+                            enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                        )
                     }
-                    BasePlaybackService.VIDEO -> {
-                        val videoId = playbackService?.videoId
-                        if (!videoId.isNullOrBlank() && (requireContext().prefs().getBoolean(C.PLAYER_GAMES_BUTTON, true) || requireContext().prefs().getBoolean(C.PLAYER_MENU_GAMES, false))) {
-                            viewModel.loadGamesList(
-                                videoId,
-                                requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                                TwitchApiHelper.getGQLHeaders(requireContext()),
-                                requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
-                            )
-                        }
+                }
+                BasePlaybackService.VIDEO -> {
+                    val videoId = playbackService?.videoId
+                    if (!videoId.isNullOrBlank() && (requireContext().prefs().getBoolean(C.PLAYER_GAMES_BUTTON, true) || requireContext().prefs().getBoolean(C.PLAYER_MENU_GAMES, false))) {
+                        viewModel.loadGamesList(
+                            videoId,
+                            requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                            TwitchApiHelper.getGQLHeaders(requireContext()),
+                            requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                        )
                     }
                 }
             }
@@ -1048,91 +1046,89 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         }
                     }
                 }
-                if (playbackService?.type != BasePlaybackService.OFFLINE_VIDEO) {
-                    if (playbackService?.loaded == true) {
-                        quality.isEnabled = true
-                        quality.setColorFilter(Color.WHITE)
-                        download.isEnabled = true
-                        download.setColorFilter(Color.WHITE)
-                        audioOnly.isEnabled = true
-                        audioOnly.setColorFilter(Color.WHITE)
-                        setQualityText()
-                    } else {
-                        quality.isEnabled = false
-                        quality.setColorFilter(Color.GRAY)
-                        download.isEnabled = false
-                        download.setColorFilter(Color.GRAY)
-                        audioOnly.isEnabled = false
-                        audioOnly.setColorFilter(Color.GRAY)
+                if (playbackService?.loaded == true) {
+                    quality.isEnabled = true
+                    quality.setColorFilter(Color.WHITE)
+                    download.isEnabled = true
+                    download.setColorFilter(Color.WHITE)
+                    audioOnly.isEnabled = true
+                    audioOnly.setColorFilter(Color.WHITE)
+                    setQualityText()
+                } else {
+                    quality.isEnabled = false
+                    quality.setColorFilter(Color.GRAY)
+                    download.isEnabled = false
+                    download.setColorFilter(Color.GRAY)
+                    audioOnly.isEnabled = false
+                    audioOnly.setColorFilter(Color.GRAY)
+                }
+                val setting = requireContext().prefs().getString(C.UI_FOLLOW_BUTTON, "0")?.toIntOrNull() ?: 0
+                if (requireContext().prefs().getBoolean(C.PLAYER_FOLLOW, false) && (setting == 0 || setting == 1)) {
+                    follow.visibility = View.VISIBLE
+                    follow.setOnClickListener {
+                        showController(force = true)
+                        viewModel.isFollowing.value?.let {
+                            if (it) {
+                                requireContext().getAlertDialogBuilder()
+                                    .setMessage(getString(R.string.unfollow_channel, displayName))
+                                    .setNegativeButton(getString(R.string.no), null)
+                                    .setPositiveButton(getString(R.string.yes)) { _, _ ->
+                                        viewModel.deleteFollowChannel(
+                                            requireContext().tokenPrefs().getString(C.USER_ID, null),
+                                            playbackService?.channelId,
+                                            setting,
+                                            requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                                            TwitchApiHelper.getGQLHeaders(requireContext(), true),
+                                            requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                                        )
+                                    }
+                                    .show()
+                            } else {
+                                viewModel.saveFollowChannel(
+                                    requireContext().tokenPrefs().getString(C.USER_ID, null),
+                                    playbackService?.channelId,
+                                    playbackService?.channelLogin,
+                                    playbackService?.channelName,
+                                    setting,
+                                    requireContext().prefs().getBoolean(C.LIVE_NOTIFICATIONS_ENABLED, false),
+                                    !requireContext().prefs().getBoolean(C.UI_ACTIVATE_NOTIFICATIONS_WHEN_FOLLOWING, true),
+                                    playbackService?.createdAt,
+                                    requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                                    TwitchApiHelper.getGQLHeaders(requireContext(), true),
+                                    requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                                )
+                            }
+                        }
                     }
-                    val setting = requireContext().prefs().getString(C.UI_FOLLOW_BUTTON, "0")?.toIntOrNull() ?: 0
-                    if (requireContext().prefs().getBoolean(C.PLAYER_FOLLOW, false) && (setting == 0 || setting == 1)) {
-                        follow.visibility = View.VISIBLE
-                        follow.setOnClickListener {
-                            showController(force = true)
-                            viewModel.isFollowing.value?.let {
-                                if (it) {
-                                    requireContext().getAlertDialogBuilder()
-                                        .setMessage(getString(R.string.unfollow_channel, displayName))
-                                        .setNegativeButton(getString(R.string.no), null)
-                                        .setPositiveButton(getString(R.string.yes)) { _, _ ->
-                                            viewModel.deleteFollowChannel(
-                                                requireContext().tokenPrefs().getString(C.USER_ID, null),
-                                                playbackService?.channelId,
-                                                setting,
-                                                requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                                                TwitchApiHelper.getGQLHeaders(requireContext(), true),
-                                                requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
-                                            )
-                                        }
-                                        .show()
-                                } else {
-                                    viewModel.saveFollowChannel(
-                                        requireContext().tokenPrefs().getString(C.USER_ID, null),
-                                        playbackService?.channelId,
-                                        playbackService?.channelLogin,
-                                        playbackService?.channelName,
-                                        setting,
-                                        requireContext().prefs().getBoolean(C.LIVE_NOTIFICATIONS_ENABLED, false),
-                                        !requireContext().prefs().getBoolean(C.UI_ACTIVATE_NOTIFICATIONS_WHEN_FOLLOWING, true),
-                                        playbackService?.createdAt,
-                                        requireContext().prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
-                                        TwitchApiHelper.getGQLHeaders(requireContext(), true),
-                                        requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
-                                    )
-                                }
-                            }
-                        }
-                        launchStartJob {
-                            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                viewModel.isFollowing.collectLatest {
-                                    if (it != null) {
-                                        if (it) {
-                                            follow.setImageResource(R.drawable.baseline_favorite_black_24)
-                                        } else {
-                                            follow.setImageResource(R.drawable.baseline_favorite_border_black_24)
-                                        }
+                    launchStartJob {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.isFollowing.collectLatest {
+                                if (it != null) {
+                                    if (it) {
+                                        follow.setImageResource(R.drawable.baseline_favorite_black_24)
+                                    } else {
+                                        follow.setImageResource(R.drawable.baseline_favorite_border_black_24)
                                     }
                                 }
                             }
                         }
-                        launchStartJob {
-                            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                viewModel.follow.collectLatest { pair ->
-                                    if (pair != null) {
-                                        val following = pair.first
-                                        val errorMessage = pair.second
-                                        if (!errorMessage.isNullOrBlank()) {
-                                            Toast.makeText(requireContext(), errorMessage, Toast.LENGTH_SHORT).show()
+                    }
+                    launchStartJob {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.follow.collectLatest { pair ->
+                                if (pair != null) {
+                                    val following = pair.first
+                                    val errorMessage = pair.second
+                                    if (!errorMessage.isNullOrBlank()) {
+                                        Toast.makeText(requireContext(), errorMessage, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        if (following) {
+                                            Toast.makeText(requireContext(), getString(R.string.now_following, displayName), Toast.LENGTH_SHORT).show()
                                         } else {
-                                            if (following) {
-                                                Toast.makeText(requireContext(), getString(R.string.now_following, displayName), Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(requireContext(), getString(R.string.unfollowed, displayName), Toast.LENGTH_SHORT).show()
-                                            }
+                                            Toast.makeText(requireContext(), getString(R.string.unfollowed, displayName), Toast.LENGTH_SHORT).show()
                                         }
-                                        viewModel.follow.value = null
                                     }
+                                    viewModel.follow.value = null
                                 }
                             }
                         }
@@ -1163,12 +1159,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         playbackService?.videoId,
                         playbackService?.videoCreatedAt,
                         playbackService?.videoOffsetSeconds.takeIf { it != -1 },
-                    )
-                    BasePlaybackService.OFFLINE_VIDEO -> ChatFragment.newLocalInstance(
-                        playbackService?.channelId,
-                        playbackService?.channelLogin,
-                        playbackService?.videoCreatedAt ?: playbackService?.createdAt?.takeIf { playbackService?.clipId == null },
-                        playbackService?.chatUrl,
                     )
                     else -> null
                 }
@@ -1693,24 +1683,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                 }
             }
-            BasePlaybackService.OFFLINE_VIDEO -> {
-                playbackService?.quality?.url?.let { videoUrl ->
-                    val uri = if (videoUrl.endsWith(".m3u8")) {
-                        videoUrl.substringBefore("%2F").toUri()
-                    } else {
-                        videoUrl.toUri()
-                    }
-                    startActivity(Intent.createChooser(Intent().apply {
-                        action = Intent.ACTION_SEND
-                        setDataAndType(uri, requireContext().contentResolver.getType(uri))
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                        playbackService?.title?.let {
-                            putExtra(Intent.EXTRA_TITLE, it)
-                        }
-                    }, null))
-                }
-            }
         }
     }
 
@@ -2166,7 +2138,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             if (isInPictureInPictureMode) {
                 if (!isMaximized) {
                     isMaximized = true
-                    requireActivity().onBackPressedDispatcher.addCallback(this@PlayerFragment, backPressedCallback)
+                    requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
                     if (playbackService?.type == BasePlaybackService.STREAM && chatFragment?.emoteMenuIsVisible() == true) {
                         chatFragment?.toggleBackPressedCallback(true)
                     }
@@ -2306,7 +2278,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     fun maximize() {
         with(binding) {
             isMaximized = true
-            requireActivity().onBackPressedDispatcher.addCallback(this@PlayerFragment, backPressedCallback)
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
             if (playbackService?.type == BasePlaybackService.STREAM && chatFragment?.emoteMenuIsVisible() == true) {
                 chatFragment?.toggleBackPressedCallback(true)
             }
@@ -2511,7 +2483,6 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     companion object {
         private const val REQUEST_CODE_QUALITY = 0
         private const val REQUEST_CODE_SPEED = 1
-        const val KEY_OFFLINE = "offline"
 
     }
 }

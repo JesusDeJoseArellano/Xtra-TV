@@ -730,38 +730,6 @@ class SettingsActivity : AppCompatActivity() {
                 (requireActivity() as? SettingsActivity)?.showDragListDialog(tabs, C.UI_FOLLOWING_TABS, preference.title)
                 true
             }
-            findPreference<Preference>("ui_saved_tabs_dialog")?.setOnPreferenceClickListener { preference ->
-                val tabList = requireContext().prefs().getString(C.UI_SAVED_TABS, null).let { tabPref ->
-                    val defaultTabs = C.DEFAULT_SAVED_TABS.split(',')
-                    if (tabPref != null) {
-                        val list = tabPref.split(',').filter { item ->
-                            defaultTabs.find { it.first() == item.first() } != null
-                        }.toMutableList()
-                        defaultTabs.forEachIndexed { index, item ->
-                            if (list.find { it.first() == item.first() } == null) {
-                                list.add(index, item)
-                            }
-                        }
-                        list
-                    } else defaultTabs
-                }
-                val tabs = tabList.map {
-                    val split = it.split(':')
-                    SettingsDragListItem(
-                        key = split[0],
-                        text = when (split[0]) {
-                            "0" -> getString(R.string.bookmarks)
-                            "1" -> getString(R.string.downloads)
-                            "2" -> getString(R.string.filters)
-                            else -> getString(R.string.downloads)
-                        },
-                        default = split[1] != "0",
-                        enabled = split[2] != "0",
-                    )
-                }
-                (requireActivity() as? SettingsActivity)?.showDragListDialog(tabs, C.UI_SAVED_TABS, preference.title)
-                true
-            }
             findPreference<Preference>("ui_channel_tabs_dialog")?.setOnPreferenceClickListener { preference ->
                 val tabList = requireContext().prefs().getString(C.UI_CHANNEL_TABS, null).let { tabPref ->
                     val defaultTabs = C.DEFAULT_CHANNEL_TABS.split(',')

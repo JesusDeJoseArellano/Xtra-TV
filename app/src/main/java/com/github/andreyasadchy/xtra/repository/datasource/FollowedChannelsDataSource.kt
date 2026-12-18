@@ -3,11 +3,9 @@ package com.github.andreyasadchy.xtra.repository.datasource
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.github.andreyasadchy.xtra.model.ui.User
-import com.github.andreyasadchy.xtra.repository.BookmarksRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.LocalChannelFollowsRepository
-import com.github.andreyasadchy.xtra.repository.OfflineVideosRepository
 import com.github.andreyasadchy.xtra.util.C
 
 class FollowedChannelsDataSource(
@@ -15,8 +13,6 @@ class FollowedChannelsDataSource(
     private val order: String,
     private val userId: String?,
     private val localChannelFollowsRepository: LocalChannelFollowsRepository,
-    private val offlineVideosRepository: OfflineVideosRepository,
-    private val bookmarksRepository: BookmarksRepository,
     private val gqlHeaders: Map<String, String>,
     private val graphQLRepository: GraphQLRepository,
     private val helixHeaders: Map<String, String>,
@@ -123,18 +119,6 @@ class FollowedChannelsDataSource(
                                 userName = user.name
                             })
                         }
-                        offlineVideosRepository.getByUserId(item.id).forEach {
-                            offlineVideosRepository.update(it.apply {
-                                channelLogin = user.login
-                                channelName = user.name
-                            })
-                        }
-                        bookmarksRepository.getByUserId(item.id).forEach {
-                            bookmarksRepository.update(it.apply {
-                                userLogin = user.login
-                                userName = user.name
-                            })
-                        }
                     }
                 }
             }
@@ -164,18 +148,6 @@ class FollowedChannelsDataSource(
                             && (item.login != user.login || item.name != user.displayName)) {
                             localChannelFollowsRepository.getById(item.id)?.let {
                                 localChannelFollowsRepository.update(it.apply {
-                                    userLogin = user.login
-                                    userName = user.displayName
-                                })
-                            }
-                            offlineVideosRepository.getByUserId(item.id).forEach {
-                                offlineVideosRepository.update(it.apply {
-                                    channelLogin = user.login
-                                    channelName = user.displayName
-                                })
-                            }
-                            bookmarksRepository.getByUserId(item.id).forEach {
-                                bookmarksRepository.update(it.apply {
                                     userLogin = user.login
                                     userName = user.displayName
                                 })

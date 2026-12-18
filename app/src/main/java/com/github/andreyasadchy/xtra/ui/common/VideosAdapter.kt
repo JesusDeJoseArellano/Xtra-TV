@@ -21,7 +21,6 @@ import coil3.transform.CircleCropTransformation
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentVideosListItemBinding
 import com.github.andreyasadchy.xtra.model.VideoPosition
-import com.github.andreyasadchy.xtra.model.ui.Bookmark
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
@@ -66,11 +65,7 @@ class VideosAdapter(
         }
     }
 
-    private var bookmarks: List<Bookmark>? = null
 
-    fun setBookmarksList(list: List<Bookmark>) {
-        this.bookmarks = list
-    }
 
     inner class PagingViewHolder(
         private val binding: FragmentVideosListItemBinding,

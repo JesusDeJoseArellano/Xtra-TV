@@ -65,7 +65,6 @@ import com.github.andreyasadchy.xtra.databinding.ActivityMainBinding
 import com.github.andreyasadchy.xtra.databinding.DialogUpdateDownloadBinding
 import com.github.andreyasadchy.xtra.model.PlaybackState
 import com.github.andreyasadchy.xtra.model.ui.Clip
-import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
@@ -105,7 +104,6 @@ class MainActivity : AppCompatActivity() {
         const val INTENT_INSTALL_UPDATE = "com.github.andreyasadchy.xtra.INSTALL_UPDATE"
         const val INTENT_LIVE_NOTIFICATION = "com.github.andreyasadchy.xtra.LIVE_NOTIFICATION"
         const val INTENT_OPEN_DOWNLOADS_TAB = "com.github.andreyasadchy.xtra.OPEN_DOWNLOADS_TAB"
-        const val INTENT_OPEN_DOWNLOADED_VIDEO = "com.github.andreyasadchy.xtra.OPEN_DOWNLOADED_VIDEO"
         const val INTENT_OPEN_PLAYER = "com.github.andreyasadchy.xtra.OPEN_PLAYER"
         const val INTENT_START_AUDIO_ONLY = "com.github.andreyasadchy.xtra.START_AUDIO_ONLY"
         const val INTENT_PLAY_PAUSE_PLAYER = "com.github.andreyasadchy.xtra.PLAY_PAUSE_PLAYER"
@@ -404,12 +402,6 @@ class MainActivity : AppCompatActivity() {
                         val fragment = when (prefs.getString(C.PLAYER, C.EXOPLAYER)) {
                             C.MEDIA_PLAYER -> MediaPlayerFragment()
                             else -> ExoPlayerFragment()
-                        }.apply {
-                            if (savedState.type == BasePlaybackService.OFFLINE_VIDEO) {
-                                arguments = Bundle().apply {
-                                    putBoolean(PlayerFragment.KEY_OFFLINE, true)
-                                }
-                            }
                         }
                         startPlayer(fragment)
                     }
@@ -833,16 +825,6 @@ class MainActivity : AppCompatActivity() {
                     ))
                 }
             }
-            INTENT_OPEN_DOWNLOADED_VIDEO -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(KEY_VIDEO, OfflineVideo::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(KEY_VIDEO)
-                }?.let {
-                    startOfflineVideo(it)
-                }
-            }
             INTENT_OPEN_PLAYER -> {
                 if (playerFragment != null) {
                     (playerFragment as? PlayerFragment)?.maximize()
@@ -955,35 +937,6 @@ class MainActivity : AppCompatActivity() {
         startPlayer(fragment)
     }
 
-    fun startOfflineVideo(video: OfflineVideo, offset: Long? = null) {
-        (playerFragment as? ExoPlayerFragment)?.close(deleteStates = false)
-        viewModel.savePlaybackState(PlaybackState(
-            type = BasePlaybackService.OFFLINE_VIDEO,
-            offlineVideoId = video.id,
-            channelId = video.channelId,
-            channelLogin = video.channelLogin,
-            channelName = video.channelName,
-            channelImage = video.channelLogo,
-            gameId = video.gameId,
-            gameSlug = video.gameSlug,
-            gameName = video.gameName,
-            title = video.name,
-            createdAt = video.uploadDate?.toString(),
-            videoCreatedAt = video.videoCreatedAt,
-        ))
-        if (offset != null && prefs.getBoolean(C.PLAYER_USE_VIDEO_POSITIONS, true)) {
-            viewModel.saveOfflineVideoPosition(video.id, offset)
-        }
-        val fragment = when (prefs.getString(C.PLAYER, C.EXOPLAYER)) {
-            C.MEDIA_PLAYER -> MediaPlayerFragment()
-            else -> ExoPlayerFragment()
-        }.apply {
-            arguments = Bundle().apply {
-                putBoolean(PlayerFragment.KEY_OFFLINE, true)
-            }
-        }
-        startPlayer(fragment)
-    }
 
 //Player methods
 

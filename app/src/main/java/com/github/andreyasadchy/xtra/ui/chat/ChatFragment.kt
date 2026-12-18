@@ -942,7 +942,9 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     fun toggleBackPressedCallback(enable: Boolean) {
         if (enable) {
-            requireActivity().onBackPressedDispatcher.addCallback(this, backPressedCallback)
+            // Tied to the view, so it's removed along with it
+            if (view == null) return
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
         } else {
             backPressedCallback.remove()
         }
@@ -1326,17 +1328,6 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     putString(KEY_VIDEO_ID, videoId)
                     putString(KEY_CREATED_AT, createdAt)
                     putInt(KEY_START_TIME, (startTime ?: -1))
-                }
-            }
-        }
-
-        fun newLocalInstance(channelId: String?, channelLogin: String?, createdAt: String?, chatUrl: String?): ChatFragment {
-            return ChatFragment().apply {
-                arguments = Bundle().apply {
-                    putString(KEY_CHANNEL_ID, channelId)
-                    putString(KEY_CHANNEL_LOGIN, channelLogin)
-                    putString(KEY_CREATED_AT, createdAt)
-                    putString(KEY_CHAT_URL, chatUrl)
                 }
             }
         }

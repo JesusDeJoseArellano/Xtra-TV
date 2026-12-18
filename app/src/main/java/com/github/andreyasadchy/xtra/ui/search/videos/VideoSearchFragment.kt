@@ -106,13 +106,6 @@ class VideoSearchFragment : PagedListFragment(), Searchable {
                 }
             }
         }
-        viewLifecycleOwner.lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.bookmarks.collectLatest {
-                    (pagingAdapter as VideosAdapter).setBookmarksList(it)
-                }
-            }
-        }
     }
 
     override fun search(query: String) {

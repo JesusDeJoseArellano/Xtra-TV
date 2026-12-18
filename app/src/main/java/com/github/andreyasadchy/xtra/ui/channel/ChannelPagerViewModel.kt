@@ -15,12 +15,10 @@ import com.github.andreyasadchy.xtra.model.ShownNotification
 import com.github.andreyasadchy.xtra.model.ui.LocalChannelFollow
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.User
-import com.github.andreyasadchy.xtra.repository.BookmarksRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.LocalChannelFollowsRepository
 import com.github.andreyasadchy.xtra.repository.NotificationsRepository
-import com.github.andreyasadchy.xtra.repository.OfflineVideosRepository
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.NetworkUtils
 import com.github.andreyasadchy.xtra.util.NetworkUtils.executeAsync
@@ -40,8 +38,6 @@ import kotlin.time.Instant
 
 class ChannelPagerViewModel(
     private val localChannelFollowsRepository: LocalChannelFollowsRepository,
-    private val offlineVideosRepository: OfflineVideosRepository,
-    private val bookmarksRepository: BookmarksRepository,
     private val notificationsRepository: NotificationsRepository,
     private val graphQLRepository: GraphQLRepository,
     private val helixRepository: HelixRepository,
@@ -361,7 +357,8 @@ class ChannelPagerViewModel(
             updatedLocalUser = true
             user.id.takeIf { !it.isNullOrBlank() }?.let { userId ->
                 viewModelScope.launch {
-                    val downloadedLogo = user.profileImage.takeIf { !it.isNullOrBlank() }?.let { url ->
+                    // Refreshes the logo file that local follows show
+                    user.profileImage.takeIf { !it.isNullOrBlank() }?.let { url ->
                         File(filesDir, "profile_pics").mkdir()
                         val path = filesDir + File.separator + "profile_pics" + File.separator + userId
                         viewModelScope.launch(Dispatchers.IO) {
@@ -433,20 +430,6 @@ class ChannelPagerViewModel(
                             userName = user.name
                         })
                     }
-                    offlineVideosRepository.getByUserId(userId).forEach {
-                        offlineVideosRepository.update(it.apply {
-                            channelLogin = user.login
-                            channelName = user.name
-                            channelLogo = downloadedLogo
-                        })
-                    }
-                    bookmarksRepository.getByUserId(userId).forEach {
-                        bookmarksRepository.update(it.apply {
-                            userLogin = user.login
-                            userName = user.name
-                            userLogo = downloadedLogo
-                        })
-                    }
                 }
             }
         }
@@ -458,7 +441,7 @@ class ChannelPagerViewModel(
                 val savedStateHandle = createSavedStateHandle()
                 val application = (this[APPLICATION_KEY] as XtraApp)
                 val xtraModule = application.xtraModule
-                ChannelPagerViewModel(xtraModule.localChannelFollowsRepository, xtraModule.offlineVideosRepository, xtraModule.bookmarksRepository, xtraModule.notificationsRepository, xtraModule.graphQLRepository, xtraModule.helixRepository, xtraModule.httpEngine, xtraModule.cronetEngine, xtraModule.cronetExecutor, xtraModule.okHttpClient, savedStateHandle)
+                ChannelPagerViewModel(xtraModule.localChannelFollowsRepository, xtraModule.notificationsRepository, xtraModule.graphQLRepository, xtraModule.helixRepository, xtraModule.httpEngine, xtraModule.cronetEngine, xtraModule.cronetExecutor, xtraModule.okHttpClient, savedStateHandle)
             }
         }
     }

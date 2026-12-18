@@ -444,46 +444,6 @@ class MediaPlayerService : BasePlaybackService() {
                     serviceListener?.started()
                     loadClip(restorePauseState)
                 }
-                OFFLINE_VIDEO -> {
-                    offlineVideoId?.let { id ->
-                        val video = xtraModule.offlineVideosRepository.getById(id)
-                        if (video != null) {
-                            val playbackPosition = if (prefs().getBoolean(C.PLAYER_USE_VIDEO_POSITIONS, true)) {
-                                video.lastWatchPosition
-                            } else {
-                                null
-                            } ?: savedPosition ?: 0
-                            chatUrl = video.chatUrl
-                            started = true
-                            serviceListener?.started()
-                            if (qualities.isNullOrEmpty()) {
-                                qualities = listOf(
-                                    VideoQuality(VideoQuality.SOURCE_QUALITY, url = video.url),
-                                    VideoQuality(VideoQuality.AUDIO_ONLY_QUALITY),
-                                )
-                                setDefaultQuality()
-                            }
-                            serviceListener?.changePlayerMode()
-                            val url = quality?.url ?: qualities?.firstOrNull()?.url
-                            if (url != null) {
-                                player?.let { player ->
-                                    serviceListener?.changeSurfaceVisibility(quality?.name != VideoQuality.AUDIO_ONLY_QUALITY)
-                                    player.reset()
-                                    player.setDataSource(this@MediaPlayerService, url.toUri())
-                                    val volume = prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
-                                    player.setVolume(volume, volume)
-                                    val params = PlaybackParams()
-                                    params.speed = prefs().getFloat(C.PLAYER_SPEED, 1f)
-                                    player.playbackParams = params
-                                    seekPosition = playbackPosition
-                                    player.prepareAsync()
-                                    loaded = true
-                                    serviceListener?.loaded()
-                                }
-                            }
-                        }
-                    }
-                }
                 else -> stopSelf()
             }
         }
@@ -1119,11 +1079,7 @@ class MediaPlayerService : BasePlaybackService() {
                         quality.url?.let {
                             val position = player.currentPosition.toLong()
                             player.reset()
-                            if (offlineVideoId != null) {
-                                player.setDataSource(this, it.toUri())
-                            } else {
-                                player.setDataSource(it)
-                            }
+                            player.setDataSource(it)
                             seekPosition = position
                             player.prepareAsync()
                         }
@@ -1137,11 +1093,7 @@ class MediaPlayerService : BasePlaybackService() {
                         quality.url?.let {
                             val position = player.currentPosition.toLong()
                             player.reset()
-                            if (offlineVideoId != null) {
-                                player.setDataSource(this, it.toUri())
-                            } else {
-                                player.setDataSource(it)
-                            }
+                            player.setDataSource(it)
                             seekPosition = position
                             player.prepareAsync()
                         }
@@ -1180,11 +1132,7 @@ class MediaPlayerService : BasePlaybackService() {
                         quality.url?.let { url ->
                             val position = player.currentPosition.toLong()
                             player.reset()
-                            if (offlineVideoId != null) {
-                                player.setDataSource(this, url.toUri())
-                            } else {
-                                player.setDataSource(url)
-                            }
+                            player.setDataSource(url)
                             seekPosition = position
                             player.prepareAsync()
                         }
@@ -1213,11 +1161,7 @@ class MediaPlayerService : BasePlaybackService() {
                             quality.url?.let { url ->
                                 val position = player.currentPosition.toLong()
                                 player.reset()
-                                if (offlineVideoId != null) {
-                                    player.setDataSource(this, url.toUri())
-                                } else {
-                                    player.setDataSource(url)
-                                }
+                                player.setDataSource(url)
                                 seekPosition = position
                                 player.prepareAsync()
                             }
@@ -1662,13 +1606,6 @@ class MediaPlayerService : BasePlaybackService() {
                                 }
                             }
                         }
-                        OFFLINE_VIDEO -> {
-                            offlineVideoId?.let {
-                                runBlocking {
-                                    xtraModule.offlineVideosRepository.updatePosition(it, player.currentPosition.toLong())
-                                }
-                            }
-                        }
                     }
                 }
                 runBlocking {
@@ -1724,13 +1661,6 @@ class MediaPlayerService : BasePlaybackService() {
                                 videoId?.toLongOrNull()?.let {
                                     runBlocking {
                                         xtraModule.playerRepository.saveVideoPosition(VideoPosition(it, currentPosition))
-                                    }
-                                }
-                            }
-                            OFFLINE_VIDEO -> {
-                                offlineVideoId?.let {
-                                    runBlocking {
-                                        xtraModule.offlineVideosRepository.updatePosition(it, currentPosition)
                                     }
                                 }
                             }
