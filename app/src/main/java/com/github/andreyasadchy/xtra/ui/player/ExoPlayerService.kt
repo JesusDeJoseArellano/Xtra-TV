@@ -857,7 +857,7 @@ class ExoPlayerService : BasePlaybackService() {
                     val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP)
                     player.setMediaSource(
                         HlsMediaSource.Factory(
-                            DefaultDataSource.Factory(
+                            liveSessions.replayDataSource(videoId, { videoAnimatedPreviewURL }, { videoType }, DefaultDataSource.Factory(
                                 this@ExoPlayerService,
                                 when {
                                     networkLibrary == C.HTTP_ENGINE && xtraModule.httpEngine.value != null -> @SuppressLint("NewApi") {
@@ -870,7 +870,7 @@ class ExoPlayerService : BasePlaybackService() {
                                         OkHttpDataSource.Factory(xtraModule.okHttpClient.value, null, null, null, null) { false }
                                     }
                                 }
-                            )
+                            ))
                         ).apply {
                             setPlaylistParserFactory(CustomHlsPlaylistParserFactory())
                         }.createMediaSource(
