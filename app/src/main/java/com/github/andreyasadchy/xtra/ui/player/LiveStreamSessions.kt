@@ -3,7 +3,9 @@ package com.github.andreyasadchy.xtra.ui.player
 import com.github.andreyasadchy.xtra.player.adblock.StreamVariant
 import android.content.Context
 import androidx.core.net.toUri
-import androidx.media3.common.Player
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import com.github.andreyasadchy.xtra.XtraModule
 import com.github.andreyasadchy.xtra.graphql.type.BroadcastType
 import com.github.andreyasadchy.xtra.graphql.type.VideoSort
@@ -12,11 +14,13 @@ import com.github.andreyasadchy.xtra.player.adblock.AdBlockerHost
 import com.github.andreyasadchy.xtra.player.adblock.AdBlockerOptions
 import com.github.andreyasadchy.xtra.player.adblock.AdBlockers
 import com.github.andreyasadchy.xtra.player.adblock.ConsensusAdBlocker
+import com.github.andreyasadchy.xtra.player.adblock.ReplayPlaylists
 import com.github.andreyasadchy.xtra.player.adblock.TwitchPlaylist
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterConfigStore
 import com.github.andreyasadchy.xtra.player.adfilter.AdFilterLog
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistFilter
 import com.github.andreyasadchy.xtra.player.adfilter.PlaylistStitcher
+import com.github.andreyasadchy.xtra.player.adfilter.ReplayDataSource
 import com.github.andreyasadchy.xtra.player.adfilter.TwitchAdFilter
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
@@ -53,6 +57,45 @@ class LiveStreamSessions(
     private val loadDefaultPlaylistUrl: suspend (channelLogin: String) -> String?,
 ) {
 
+    /** Preview images of the live recordings looked up so far, by video ID: they're in the recording's folder. */
+    private val archivePreviews = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The app's HTTP client, but never loading a live recording with ads in its video (see [ReplayPlaylists]). */
+    private val playlistClient by lazy {
+        val client = xtraModule.okHttpClient.value
+        client.newBuilder().addInterceptor(ReplayPlaylists.ArchiveInterceptor(client) { archivePreviews[it] }).build()
+    }
+
+    /**
+     * [upstream], but playing a replay's plain recording when Twitch put ads into its video (see
+     * [ReplayPlaylists]). Just [upstream] when ad blocking is off.
+     *
+     * @param previewUrl the replay's preview image, if known; looked up otherwise
+     */
+    @OptIn(UnstableApi::class)
+    fun replayDataSource(videoId: String, previewUrl: () -> String?, videoType: () -> String?, upstream: DataSource.Factory): DataSource.Factory {
+        if (!isAdFilterEnabled()) return upstream
+        return ReplayDataSource.Factory(upstream) { master ->
+            var preview = previewUrl()
+            var type = videoType()
+            if (preview.isNullOrBlank()) {
+                val video = runBlocking {
+                    withTimeoutOrNull(REPLAY_LOOKUP_TIMEOUT_MS) {
+                        xtraModule.graphQLRepository.loadQueryVideo(
+                            context.prefs().getString(C.NETWORK_LIBRARY, C.OKHTTP),
+                            TwitchApiHelper.getGQLHeaders(context),
+                            videoId,
+                        ).data?.video
+                    }
+                }
+                preview = video?.animatedPreviewURL?.toString()
+                type = video?.broadcastType?.toString() ?: type
+            }
+            ReplayPlaylists.withoutAds(master, preview, type, ReplayPlaylists.checker(xtraModule.okHttpClient.value))
+                .also { if (it == null) AdFilterLog.log("replay with ads in the video: no plain recording found, ads may play") }
+        }
+    }
+
     /**
      * How much further behind live to play with "Smoother ad breaks" on. With the combined method
      * and the live archive on, it's how far Twitch's recording of the broadcast runs behind live
@@ -70,7 +113,7 @@ class LiveStreamSessions(
 
     /** How far the broadcast's recording (archive video) runs behind the live stream, or null if unknown. */
     private suspend fun measureRecordingDelayMs(channelLogin: String, masterUrl: String): Long? = withContext(Dispatchers.IO) {
-        val client = xtraModule.okHttpClient.value.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
+        val client = playlistClient.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
         fun fetch(url: String): String? = try {
             client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
         } catch (e: Exception) {
@@ -132,6 +175,7 @@ class LiveStreamSessions(
                 .data?.user?.videos?.edges?.firstOrNull()?.node ?: return null
             val videoStart = video.createdAt?.toString()?.let { PlaylistStitcher.parseDate(it) } ?: return null
             if (kotlin.math.abs(videoStart - streamStart) > 10 * 60 * 1000L) return null
+            video.id?.let { id -> video.animatedPreviewURL?.toString()?.let { archivePreviews[id] = it } }
             xtraModule.playerRepository.loadVideoPlaylistUrl(
                 networkLibrary = networkLibrary,
                 gqlHeaders = headers,
@@ -155,7 +199,7 @@ class LiveStreamSessions(
             ),
             config = AdFilterConfigStore.current,
             host = AdBlockerHost(
-                httpClient = xtraModule.okHttpClient.value,
+                httpClient = playlistClient,
                 loadSignedOutMasterUrl = { playerType, platform ->
                     runBlocking { loadSignedOutStreamPlaylistUrl(channelLogin, platform, playerType) }
                 },
@@ -337,6 +381,9 @@ class LiveStreamSessions(
         private const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         /** "Smoother ad breaks" plays at most this much further behind live. */
         private const val MAX_CUSHION_MS = 30_000L
+
+        /** How long starting a replay waits for its preview image's address. */
+        private const val REPLAY_LOOKUP_TIMEOUT_MS = 4_000L
 
         /** Tokens fetched ahead for Channel up / down are used for this long. */
         private const val PREFETCH_MAX_AGE_MS = 5 * 60 * 1000L
