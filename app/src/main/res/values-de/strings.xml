@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">Proxy für Werbepausen</string>
     <string name="ad_filter_proxy_summary">Wird nur während einer Werbepause verwendet, wenn kein werbefreier Stream gefunden wird. Adresse eines Proxy-Servers, der die Playlist des Streams liefert, mit $channel für den Kanal, z. B. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Der Proxy sieht, welchen Kanal du schaust. Leer: aus.</string>
     <string name="ad_filter_config_url">Einstellungsdatei für den Werbeblocker</string>
-    <string name="lower_quality_on_drops">Qualität senken, wenn dieser Fernseher nicht mithält</string>
-    <string name="lower_quality_on_drops_summary">Wenn das Bild ruckelt, weil Frames verloren gehen, zur nächstniedrigeren Qualität wechseln und sie für diesen Fernseher merken</string>
-    <string name="quality_cap">Qualitätsgrenze für diesen Fernseher</string>
+    <string name="lower_quality_on_drops">Qualität senken, wenn dieses Gerät nicht mithält</string>
+    <string name="lower_quality_on_drops_summary">Wenn das Bild ruckelt, weil Frames verloren gehen, zur nächstniedrigeren Qualität wechseln und sie für dieses Gerät merken</string>
+    <string name="quality_cap">Qualitätsgrenze für dieses Gerät</string>
     <string name="quality_cap_none">Keine</string>
     <string name="quality_cap_set">%1$s (drücken zum Entfernen)</string>
-    <string name="quality_lowered">Dieser Fernseher kam nicht mit: Qualität auf %1$s gesenkt</string>
+    <string name="quality_lowered">Dieses Gerät kam nicht mit: Qualität auf %1$s gesenkt</string>
     <string name="match_frame_rate">Bildrate anpassen</string>
     <string name="match_frame_rate_summary">Den Fernseher auf eine zum Stream passende Bildwiederholrate umschalten (z. B. 50 Hz bei 50 fps) für flüssigere Bewegungen. Manche Fernseher werden beim Umschalten kurz schwarz.</string>
     <string name="update_whats_new">Neuigkeiten:</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">Chat mit dem Video synchron halten</string>
     <string name="chat_sync_with_video_summary">Der Live-Chat wartet, bis das Video aufgeholt hat, damit er nichts vorwegnimmt. Gilt beim nächsten Öffnen des Chats</string>
     <string name="force_highest_quality">Automatische Qualität immer auf höchster Stufe</string>
-    <string name="force_highest_quality_summary">Die automatische Qualität spielt immer die beste Qualität ab, statt sie bei scheinbar langsamer Verbindung zu senken. Das Qualitätslimit für diesen Fernseher unten gilt weiterhin. Deaktivieren, falls Streams ständig puffern</string>
+    <string name="force_highest_quality_summary">Die automatische Qualität spielt immer die beste Qualität ab, statt sie bei scheinbar langsamer Verbindung zu senken. Das Qualitätslimit für dieses Gerät unten gilt weiterhin. Deaktivieren, falls Streams ständig puffern</string>
     <string name="earn_drops">Drops verdienen</string>
     <string name="earn_drops_summary">Während ein Stream mit Drops läuft, Twitch mitteilen, dass du zuschaust, und fertige Drops automatisch einlösen. Erfordert eine Anmeldung.</string>
     <string name="drops_show_ads">Werbung bei Streams mit Drops zeigen</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">Erlaube den Speicherzugriff und drücke dann erneut auf In Downloads speichern</string>
     <string name="ad_filter_log_save_failed">Das Protokoll konnte nicht gespeichert werden: %1$s</string>
     <string name="ad_filter_log_share">Teilen</string>
-    <string name="ad_filter_log_share_failed">Keine App auf diesem Fernseher kann das Protokoll empfangen. Versuche In Downloads speichern.</string>
+    <string name="ad_filter_log_share_failed">Keine App auf diesem Gerät kann das Protokoll empfangen. Versuche In Downloads speichern.</string>
 </resources>

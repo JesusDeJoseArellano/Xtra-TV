@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">Прокси для рекламы</string>
     <string name="ad_filter_proxy_summary">Используется только во время рекламы, если трансляция без рекламы не найдена. Адрес прокси-сервера, который возвращает плейлист трансляции, с $channel вместо канала, например https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Прокси видит, какой канал вы смотрите. Пусто: выключено.</string>
     <string name="ad_filter_config_url">Файл настроек блокировки рекламы</string>
-    <string name="lower_quality_on_drops">Снижать качество, если этот телевизор не справляется</string>
-    <string name="lower_quality_on_drops_summary">Если картинка дёргается из-за пропущенных кадров, переключиться на качество ниже и запомнить его для этого телевизора</string>
-    <string name="quality_cap">Ограничение качества для этого телевизора</string>
+    <string name="lower_quality_on_drops">Снижать качество, если это устройство не справляется</string>
+    <string name="lower_quality_on_drops_summary">Если картинка дёргается из-за пропущенных кадров, переключиться на качество ниже и запомнить его для этого устройства</string>
+    <string name="quality_cap">Ограничение качества для этого устройства</string>
     <string name="quality_cap_none">Нет</string>
     <string name="quality_cap_set">%1$s (нажмите, чтобы убрать)</string>
-    <string name="quality_lowered">Этот телевизор не справлялся: качество снижено до %1$s</string>
+    <string name="quality_lowered">Это устройство не справлялось: качество снижено до %1$s</string>
     <string name="match_frame_rate">Подстраивать частоту кадров</string>
     <string name="match_frame_rate_summary">Переключать телевизор на частоту обновления, подходящую трансляции (например, 50 Гц для 50 fps), для более плавного движения. Некоторые телевизоры на мгновение гаснут при переключении.</string>
     <string name="update_whats_new">Что нового:</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">Синхронизировать чат с видео</string>
     <string name="chat_sync_with_video_summary">Чат трансляции ждёт, пока видео его догонит, чтобы не выдавать то, что сейчас произойдёт. Применяется при следующем открытии чата</string>
     <string name="force_highest_quality">Держать автокачество на максимуме</string>
-    <string name="force_highest_quality_summary">Автоматическое качество всегда воспроизводит лучшее качество вместо того, чтобы снижать его при медленном соединении. Ограничение качества для этого телевизора ниже по-прежнему действует. Отключите, если трансляции постоянно буферизуются</string>
+    <string name="force_highest_quality_summary">Автоматическое качество всегда воспроизводит лучшее качество вместо того, чтобы снижать его при медленном соединении. Ограничение качества для этого устройства ниже по-прежнему действует. Отключите, если трансляции постоянно буферизуются</string>
     <string name="earn_drops">Получать дропсы</string>
     <string name="earn_drops_summary">Пока идёт трансляция с дропсами, сообщать Twitch, что вы смотрите, и автоматически забирать полученные дропсы. Нужен вход в аккаунт.</string>
     <string name="drops_show_ads">Показывать рекламу на трансляциях с дропсами</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">Разрешите доступ к хранилищу и снова нажмите «Сохранить в „Загрузки“»</string>
     <string name="ad_filter_log_save_failed">Не удалось сохранить журнал: %1$s</string>
     <string name="ad_filter_log_share">Поделиться</string>
-    <string name="ad_filter_log_share_failed">На этом телевизоре нет приложения, которое может принять журнал. Попробуйте «Сохранить в „Загрузки“».</string>
+    <string name="ad_filter_log_share_failed">На этом устройстве нет приложения, которое может принять журнал. Попробуйте «Сохранить в „Загрузки“».</string>
 </resources>

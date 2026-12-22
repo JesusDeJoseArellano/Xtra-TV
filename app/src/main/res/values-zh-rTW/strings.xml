@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">廣告時段代理</string>
     <string name="ad_filter_proxy_summary">僅在廣告期間找不到無廣告實況時使用。回傳實況播放清單的代理伺服器位址，以 $channel 代表頻道，例如 https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true。代理可以看到你在看哪個頻道。留空：關閉。</string>
     <string name="ad_filter_config_url">廣告封鎖設定檔</string>
-    <string name="lower_quality_on_drops">電視效能不足時降低畫質</string>
-    <string name="lower_quality_on_drops_summary">因掉幀導致畫面卡頓時，切換到低一階的畫質，並為這台電視記住</string>
-    <string name="quality_cap">這台電視的畫質上限</string>
+    <string name="lower_quality_on_drops">裝置效能不足時降低畫質</string>
+    <string name="lower_quality_on_drops_summary">因掉幀導致畫面卡頓時，切換到低一階的畫質，並為這台裝置記住</string>
+    <string name="quality_cap">這台裝置的畫質上限</string>
     <string name="quality_cap_none">無</string>
     <string name="quality_cap_set">%1$s（按下以移除）</string>
-    <string name="quality_lowered">這台電視效能不足：畫質已降至 %1$s</string>
+    <string name="quality_lowered">這台裝置效能不足：畫質已降至 %1$s</string>
     <string name="match_frame_rate">匹配影格率</string>
     <string name="match_frame_rate_summary">將電視切換到適合實況的更新率（例如 50 fps 用 50 Hz），讓動作更流暢。部分電視切換時會短暫黑屏。</string>
     <string name="update_whats_new">新功能：</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">讓聊天室與影片保持同步</string>
     <string name="chat_sync_with_video_summary">實況聊天室會等待影片追上，以免暴雷即將發生的內容。下次開啟聊天室時生效</string>
     <string name="force_highest_quality">自動畫質一律保持最高</string>
-    <string name="force_highest_quality_summary">自動畫質一律播放最佳畫質，而不是在連線看似緩慢時降低畫質。下方針對這台電視的畫質上限仍然有效。如果實況一直緩衝，請關閉此選項</string>
+    <string name="force_highest_quality_summary">自動畫質一律播放最佳畫質，而不是在連線看似緩慢時降低畫質。下方針對這台裝置的畫質上限仍然有效。如果實況一直緩衝，請關閉此選項</string>
     <string name="earn_drops">獲得掉寶</string>
     <string name="earn_drops_summary">播放有掉寶的實況時，告知 Twitch 你正在觀看，並自動領取已完成的掉寶。需要登入。</string>
     <string name="drops_show_ads">在有掉寶的實況中顯示廣告</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">請允許存取儲存空間，然後再按一次「儲存到下載」</string>
     <string name="ad_filter_log_save_failed">無法儲存記錄：%1$s</string>
     <string name="ad_filter_log_share">分享</string>
-    <string name="ad_filter_log_share_failed">這台電視上沒有可接收記錄的應用程式。請試試「儲存到下載」。</string>
+    <string name="ad_filter_log_share_failed">這台裝置上沒有可接收記錄的應用程式。請試試「儲存到下載」。</string>
 </resources>

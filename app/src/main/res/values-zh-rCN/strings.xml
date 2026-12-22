@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">广告时段代理</string>
     <string name="ad_filter_proxy_summary">仅在广告期间找不到无广告直播时使用。返回直播播放列表的代理服务器地址，用 $channel 表示频道，例如 https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true。代理可以看到你在看哪个频道。留空：关闭。</string>
     <string name="ad_filter_config_url">广告屏蔽设置文件</string>
-    <string name="lower_quality_on_drops">电视性能不足时降低画质</string>
-    <string name="lower_quality_on_drops_summary">因丢帧导致画面卡顿时，切换到低一档的画质，并为这台电视记住</string>
-    <string name="quality_cap">这台电视的画质上限</string>
+    <string name="lower_quality_on_drops">设备性能不足时降低画质</string>
+    <string name="lower_quality_on_drops_summary">因丢帧导致画面卡顿时，切换到低一档的画质，并为这台设备记住</string>
+    <string name="quality_cap">这台设备的画质上限</string>
     <string name="quality_cap_none">无</string>
     <string name="quality_cap_set">%1$s（按下以移除）</string>
-    <string name="quality_lowered">这台电视性能不足：画质已降至 %1$s</string>
+    <string name="quality_lowered">这台设备性能不足：画质已降至 %1$s</string>
     <string name="match_frame_rate">匹配帧率</string>
     <string name="match_frame_rate_summary">将电视切换到适合直播的刷新率（例如 50 fps 用 50 Hz），让动作更流畅。部分电视切换时会短暂黑屏。</string>
     <string name="update_whats_new">新功能：</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">让聊天与视频保持同步</string>
     <string name="chat_sync_with_video_summary">直播聊天会等待视频追上，以免剧透即将发生的内容。下次打开聊天时生效</string>
     <string name="force_highest_quality">自动画质始终保持最高</string>
-    <string name="force_highest_quality_summary">自动画质始终播放最佳画质，而不是在网络看起来较慢时降低画质。下方针对此电视的画质上限仍然有效。如果直播一直缓冲，请关闭此项</string>
+    <string name="force_highest_quality_summary">自动画质始终播放最佳画质，而不是在网络看起来较慢时降低画质。下方针对此设备的画质上限仍然有效。如果直播一直缓冲，请关闭此项</string>
     <string name="earn_drops">获取掉宝</string>
     <string name="earn_drops_summary">播放有掉宝的直播时，告知 Twitch 你正在观看，并自动领取已完成的掉宝。需要登录。</string>
     <string name="drops_show_ads">在有掉宝的直播中显示广告</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">请允许存储访问，然后再次按“保存到下载”</string>
     <string name="ad_filter_log_save_failed">无法保存日志：%1$s</string>
     <string name="ad_filter_log_share">分享</string>
-    <string name="ad_filter_log_share_failed">此电视上没有可接收日志的应用。请尝试“保存到下载”。</string>
+    <string name="ad_filter_log_share_failed">此设备上没有可接收日志的应用。请尝试“保存到下载”。</string>
 </resources>

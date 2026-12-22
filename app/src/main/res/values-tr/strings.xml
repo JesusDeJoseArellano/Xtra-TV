@@ -465,12 +465,12 @@
     <string name="ad_filter_proxy">Reklam arası proxy\'si</string>
     <string name="ad_filter_proxy_summary">Yalnızca reklam arasında reklamsız yayın bulunamadığında kullanılır. Yayının oynatma listesini döndüren bir proxy sunucusunun adresi, kanal için $channel ile, ör. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Proxy hangi kanalı izlediğini görür. Boş: kapalı.</string>
     <string name="ad_filter_config_url">Reklam engelleme ayar dosyası</string>
-    <string name="lower_quality_on_drops">Bu TV yetişemezse kaliteyi düşür</string>
-    <string name="lower_quality_on_drops_summary">Kareler atlandığı için görüntü takılırsa bir alt kaliteye geç ve bunu bu TV için hatırla</string>
-    <string name="quality_cap">Bu TV için kalite sınırı</string>
+    <string name="lower_quality_on_drops">Bu cihaz yetişemezse kaliteyi düşür</string>
+    <string name="lower_quality_on_drops_summary">Kareler atlandığı için görüntü takılırsa bir alt kaliteye geç ve bunu bu cihaz için hatırla</string>
+    <string name="quality_cap">Bu cihaz için kalite sınırı</string>
     <string name="quality_cap_none">Yok</string>
     <string name="quality_cap_set">%1$s (kaldırmak için bas)</string>
-    <string name="quality_lowered">Bu TV yetişemedi: kalite %1$s seviyesine düşürüldü</string>
+    <string name="quality_lowered">Bu cihaz yetişemedi: kalite %1$s seviyesine düşürüldü</string>
     <string name="match_frame_rate">Kare hızını eşle</string>
     <string name="match_frame_rate_summary">Daha akıcı hareket için TV\'yi yayına uygun bir yenileme hızına geçir (ör. 50 fps için 50 Hz). Bazı TV\'ler geçiş sırasında bir an kararır.</string>
     <string name="update_whats_new">Yenilikler:</string>
@@ -481,7 +481,7 @@
     <string name="chat_sync_with_video">Sohbeti videoyla senkronize tut</string>
     <string name="chat_sync_with_video_summary">Canlı sohbet, olacakları önceden göstermemek için videonun yetişmesini bekler. Sohbet bir sonraki açılışında uygulanır</string>
     <string name="force_highest_quality">Otomatik kaliteyi en yüksekte tut</string>
-    <string name="force_highest_quality_summary">Otomatik kalite, bağlantı yavaş göründüğünde düşürmek yerine her zaman en iyi kaliteyi oynatır. Aşağıdaki bu TV için kalite sınırı yine geçerlidir. Yayınlar sürekli arabelleğe alınıyorsa kapatın</string>
+    <string name="force_highest_quality_summary">Otomatik kalite, bağlantı yavaş göründüğünde düşürmek yerine her zaman en iyi kaliteyi oynatır. Aşağıdaki bu cihaz için kalite sınırı yine geçerlidir. Yayınlar sürekli arabelleğe alınıyorsa kapatın</string>
     <string name="earn_drops">Drop kazan</string>
     <string name="earn_drops_summary">Drop içeren bir yayın oynatılırken Twitch\'e izlediğinizi bildirir ve tamamlanan drop\'ları otomatik olarak alır. Giriş gerektirir.</string>
     <string name="drops_show_ads">Drop içeren yayınlarda reklam göster</string>
@@ -505,5 +505,5 @@
     <string name="ad_filter_log_permission">Depolama erişimine izin verin, ardından İndirilenler\'e kaydet\'e tekrar basın</string>
     <string name="ad_filter_log_save_failed">Günlük kaydedilemedi: %1$s</string>
     <string name="ad_filter_log_share">Paylaş</string>
-    <string name="ad_filter_log_share_failed">Bu TV\'de günlüğü alabilecek bir uygulama yok. İndirilenler\'e kaydet\'i deneyin.</string>
+    <string name="ad_filter_log_share_failed">Bu cihazda günlüğü alabilecek bir uygulama yok. İndirilenler\'e kaydet\'i deneyin.</string>
 </resources>

@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">Proxy para anuncios</string>
     <string name="ad_filter_proxy_summary">Só se usa durante un anuncio cando non se atopa un stream sen anuncios. Enderezo dun servidor proxy que devolve a lista do stream, con $channel para a canle, p. ex. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. O proxy ve que canle estás a ver. Baleiro: desactivado.</string>
     <string name="ad_filter_config_url">Ficheiro de axustes do bloqueo de anuncios</string>
-    <string name="lower_quality_on_drops">Baixar a calidade se esta TV non dá seguido</string>
-    <string name="lower_quality_on_drops_summary">Cando a imaxe se entrecorta porque se perden fotogramas, cambiar á seguinte calidade máis baixa e lembrala para esta TV</string>
-    <string name="quality_cap">Límite de calidade para esta TV</string>
+    <string name="lower_quality_on_drops">Baixar a calidade se este dispositivo non dá seguido</string>
+    <string name="lower_quality_on_drops_summary">Cando a imaxe se entrecorta porque se perden fotogramas, cambiar á seguinte calidade máis baixa e lembrala para este dispositivo</string>
+    <string name="quality_cap">Límite de calidade para este dispositivo</string>
     <string name="quality_cap_none">Ningún</string>
     <string name="quality_cap_set">%1$s (preme para quitar)</string>
-    <string name="quality_lowered">Esta TV non daba seguido: calidade baixada a %1$s</string>
+    <string name="quality_lowered">Este dispositivo non daba seguido: calidade baixada a %1$s</string>
     <string name="match_frame_rate">Axustar a frecuencia de imaxe</string>
     <string name="match_frame_rate_summary">Cambiar a TV a unha frecuencia de actualización axeitada ao stream (p. ex. 50 Hz para 50 fps) para un movemento máis fluído. Algunhas TV quedan en negro un momento ao cambiar.</string>
     <string name="update_whats_new">Novidades:</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">Manter o chat sincronizado co vídeo</string>
     <string name="chat_sync_with_video_summary">O chat en directo agarda a que o vídeo o alcance, para non adiantar o que vai pasar. Aplícase a próxima vez que se abra o chat</string>
     <string name="force_highest_quality">Manter a calidade automática ao máximo</string>
-    <string name="force_highest_quality_summary">A calidade automática reproduce sempre a mellor calidade en vez de baixala cando a conexión parece lenta. O límite de calidade para este televisor de abaixo segue aplicándose. Desactívao se as emisións seguen cargando</string>
+    <string name="force_highest_quality_summary">A calidade automática reproduce sempre a mellor calidade en vez de baixala cando a conexión parece lenta. O límite de calidade para este dispositivo de abaixo segue aplicándose. Desactívao se as emisións seguen cargando</string>
     <string name="earn_drops">Gañar drops</string>
     <string name="earn_drops_summary">Mentres se reproduce unha emisión con drops, avisa a Twitch de que a estás vendo e reclama automaticamente os drops rematados. Require iniciar sesión.</string>
     <string name="drops_show_ads">Amosar anuncios nas emisións con drops</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">Permite o acceso ao almacenamento e preme de novo Gardar en Descargas</string>
     <string name="ad_filter_log_save_failed">Non se puido gardar o rexistro: %1$s</string>
     <string name="ad_filter_log_share">Compartir</string>
-    <string name="ad_filter_log_share_failed">Ningunha app deste televisor pode recibir o rexistro. Proba Gardar en Descargas.</string>
+    <string name="ad_filter_log_share_failed">Ningunha app deste dispositivo pode recibir o rexistro. Proba Gardar en Descargas.</string>
 </resources>

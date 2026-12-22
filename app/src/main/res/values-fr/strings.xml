@@ -467,12 +467,12 @@
     <string name="ad_filter_proxy">Proxy pour les pubs</string>
     <string name="ad_filter_proxy_summary">Utilisé seulement pendant une pub quand aucun stream sans pub n\'est trouvé. Adresse d\'un serveur proxy qui renvoie la playlist du stream, avec $channel pour la chaîne, p. ex. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Le proxy voit quelle chaîne vous regardez. Vide : désactivé.</string>
     <string name="ad_filter_config_url">Fichier de réglages du blocage des pubs</string>
-    <string name="lower_quality_on_drops">Baisser la qualité si cette TV ne suit pas</string>
-    <string name="lower_quality_on_drops_summary">Quand l\'image saccade parce que des images sont perdues, passer à la qualité inférieure et la retenir pour cette TV</string>
-    <string name="quality_cap">Limite de qualité pour cette TV</string>
+    <string name="lower_quality_on_drops">Baisser la qualité si cet appareil ne suit pas</string>
+    <string name="lower_quality_on_drops_summary">Quand l\'image saccade parce que des images sont perdues, passer à la qualité inférieure et la retenir pour cet appareil</string>
+    <string name="quality_cap">Limite de qualité pour cet appareil</string>
     <string name="quality_cap_none">Aucune</string>
     <string name="quality_cap_set">%1$s (appuyer pour retirer)</string>
-    <string name="quality_lowered">Cette TV ne suivait pas : qualité baissée à %1$s</string>
+    <string name="quality_lowered">Cet appareil ne suivait pas : qualité baissée à %1$s</string>
     <string name="match_frame_rate">Adapter la fréquence d\'images</string>
     <string name="match_frame_rate_summary">Régler la TV sur une fréquence adaptée au stream (p. ex. 50 Hz pour 50 ips) pour des mouvements plus fluides. Certaines TV deviennent noires un instant lors du changement.</string>
     <string name="update_whats_new">Nouveautés :</string>
@@ -485,11 +485,11 @@
     <string name="ad_filter_log_permission">Autorisez l\'accès au stockage, puis appuyez à nouveau sur Enregistrer dans Téléchargements</string>
     <string name="ad_filter_log_save_failed">Impossible d\'enregistrer le journal : %1$s</string>
     <string name="ad_filter_log_share">Partager</string>
-    <string name="ad_filter_log_share_failed">Aucune application de ce téléviseur ne peut recevoir le journal. Essayez Enregistrer dans Téléchargements.</string>
+    <string name="ad_filter_log_share_failed">Aucune application de cet appareil ne peut recevoir le journal. Essayez Enregistrer dans Téléchargements.</string>
     <string name="chat_sync_with_video">Synchroniser le chat avec la vidéo</string>
     <string name="chat_sync_with_video_summary">Le chat en direct attend que la vidéo le rattrape, pour ne pas dévoiler ce qui va se passer. S\'applique à la prochaine ouverture du chat</string>
     <string name="force_highest_quality">Garder la qualité auto au maximum</string>
-    <string name="force_highest_quality_summary">La qualité auto lit toujours la meilleure qualité au lieu de la baisser quand la connexion semble lente. La limite de qualité de ce téléviseur ci-dessous s\'applique toujours. Désactivez-la si les streams chargent sans arrêt</string>
+    <string name="force_highest_quality_summary">La qualité auto lit toujours la meilleure qualité au lieu de la baisser quand la connexion semble lente. La limite de qualité de cet appareil ci-dessous s\'applique toujours. Désactivez-la si les streams chargent sans arrêt</string>
     <string name="earn_drops">Gagner des drops</string>
     <string name="earn_drops_summary">Pendant qu\'un stream avec des drops est lu, indiquer à Twitch que vous regardez et réclamer automatiquement les drops terminés. Connexion requise.</string>
     <string name="drops_show_ads">Afficher les pubs sur les streams avec drops</string>

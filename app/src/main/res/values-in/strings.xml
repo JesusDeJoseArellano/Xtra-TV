@@ -465,12 +465,12 @@
     <string name="ad_filter_proxy">Proxy jeda iklan</string>
     <string name="ad_filter_proxy_summary">Hanya digunakan saat jeda iklan jika tidak ada stream tanpa iklan. Alamat server proxy yang mengembalikan playlist stream, dengan $channel untuk saluran, mis. https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Proxy dapat melihat saluran yang Anda tonton. Kosong: mati.</string>
     <string name="ad_filter_config_url">File pengaturan pemblokir iklan</string>
-    <string name="lower_quality_on_drops">Turunkan kualitas jika TV ini tidak sanggup</string>
-    <string name="lower_quality_on_drops_summary">Saat gambar tersendat karena frame hilang, beralih ke kualitas lebih rendah berikutnya dan ingat untuk TV ini</string>
-    <string name="quality_cap">Batas kualitas untuk TV ini</string>
+    <string name="lower_quality_on_drops">Turunkan kualitas jika perangkat ini tidak sanggup</string>
+    <string name="lower_quality_on_drops_summary">Saat gambar tersendat karena frame hilang, beralih ke kualitas lebih rendah berikutnya dan ingat untuk perangkat ini</string>
+    <string name="quality_cap">Batas kualitas untuk perangkat ini</string>
     <string name="quality_cap_none">Tidak ada</string>
     <string name="quality_cap_set">%1$s (tekan untuk menghapus)</string>
-    <string name="quality_lowered">TV ini tidak sanggup: kualitas diturunkan ke %1$s</string>
+    <string name="quality_lowered">Perangkat ini tidak sanggup: kualitas diturunkan ke %1$s</string>
     <string name="match_frame_rate">Sesuaikan frame rate</string>
     <string name="match_frame_rate_summary">Ubah TV ke refresh rate yang sesuai dengan stream (mis. 50 Hz untuk 50 fps) agar gerakan lebih mulus. Beberapa TV menjadi hitam sesaat saat beralih.</string>
     <string name="update_whats_new">Yang baru:</string>
@@ -481,7 +481,7 @@
     <string name="chat_sync_with_video">Selaraskan chat dengan video</string>
     <string name="chat_sync_with_video_summary">Chat langsung menunggu sampai video menyusul, agar tidak membocorkan apa yang akan terjadi. Berlaku saat chat dibuka berikutnya</string>
     <string name="force_highest_quality">Pertahankan kualitas otomatis di tingkat tertinggi</string>
-    <string name="force_highest_quality_summary">Kualitas otomatis selalu memutar kualitas terbaik alih-alih menurunkannya saat koneksi tampak lambat. Batas kualitas untuk TV ini di bawah tetap berlaku. Matikan jika siaran terus buffering</string>
+    <string name="force_highest_quality_summary">Kualitas otomatis selalu memutar kualitas terbaik alih-alih menurunkannya saat koneksi tampak lambat. Batas kualitas untuk perangkat ini di bawah tetap berlaku. Matikan jika siaran terus buffering</string>
     <string name="earn_drops">Dapatkan drop</string>
     <string name="earn_drops_summary">Saat siaran dengan drop diputar, beri tahu Twitch bahwa Anda menonton, dan klaim drop yang selesai secara otomatis. Perlu login.</string>
     <string name="drops_show_ads">Tampilkan iklan di siaran dengan drop</string>
@@ -505,5 +505,5 @@
     <string name="ad_filter_log_permission">Izinkan akses penyimpanan, lalu tekan Simpan ke Download lagi</string>
     <string name="ad_filter_log_save_failed">Tidak bisa menyimpan log: %1$s</string>
     <string name="ad_filter_log_share">Bagikan</string>
-    <string name="ad_filter_log_share_failed">Tidak ada aplikasi di TV ini yang bisa menerima log. Coba Simpan ke Download.</string>
+    <string name="ad_filter_log_share_failed">Tidak ada aplikasi di perangkat ini yang bisa menerima log. Coba Simpan ke Download.</string>
 </resources>

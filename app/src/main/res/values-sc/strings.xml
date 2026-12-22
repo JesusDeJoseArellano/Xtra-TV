@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">Proxy pro sa publitzidade</string>
     <string name="ad_filter_proxy_summary">Impreadu petzi in una pàusa de publitzidade cando no s\'agatat unu flussu chene publitzidade. Indiritzu de unu serbidore proxy chi torrat sa lista de su flussu, cun $channel pro su canale, pro esèmpiu https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. Su proxy bidet su canale chi ses mirende. Bòidu: disativadu.</string>
     <string name="ad_filter_config_url">Archìviu de sas impostatziones de su blocu de sa publitzidade</string>
-    <string name="lower_quality_on_drops">Abassa sa calidade si custa TV no resessit a sighire</string>
-    <string name="lower_quality_on_drops_summary">Cando s\'immàgine si firmat ca si perdent fotogrammas, passa a sa calidade prus bassa e ammenta·dda pro custa TV</string>
-    <string name="quality_cap">Lìmite de calidade pro custa TV</string>
+    <string name="lower_quality_on_drops">Abassa sa calidade si custu dispositivu no resessit a sighire</string>
+    <string name="lower_quality_on_drops_summary">Cando s\'immàgine si firmat ca si perdent fotogrammas, passa a sa calidade prus bassa e ammenta·dda pro custu dispositivu</string>
+    <string name="quality_cap">Lìmite de calidade pro custu dispositivu</string>
     <string name="quality_cap_none">Perunu</string>
     <string name="quality_cap_set">%1$s (preme pro bogare)</string>
-    <string name="quality_lowered">Custa TV no resessiat a sighire: calidade abassada a %1$s</string>
+    <string name="quality_lowered">Custu dispositivu no resessiat a sighire: calidade abassada a %1$s</string>
     <string name="match_frame_rate">Adata sa frecuèntzia de sos fotogrammas</string>
     <string name="match_frame_rate_summary">Imposta sa TV a una frecuèntzia adata a su flussu (pro esèmpiu 50 Hz pro 50 fps) pro movimentos prus lìmpios. Unas cantas TV divenent nieddas pro un\'istante in su cambiu.</string>
     <string name="update_whats_new">Novidades:</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">Mantene su chat sincronizadu cun su vìdeu</string>
     <string name="chat_sync_with_video_summary">Su chat in direta isetat chi su vìdeu l\'arribet, pro no ispoilerare su chi est pro sutzèdere. Si àplicat sa borta imbeniente chi s\'aberit su chat</string>
     <string name="force_highest_quality">Mantene sa calidade automàtica a su màssimu</string>
-    <string name="force_highest_quality_summary">Sa calidade automàtica riproduit semper sa calidade mègius imbetzes de dda abbassare cando sa connessione paret lenta. Su lìmite de calidade pro custa TV in suta bàlet su matessi. Disativa·dda si sas diretas sighint a carrigare</string>
+    <string name="force_highest_quality_summary">Sa calidade automàtica riproduit semper sa calidade mègius imbetzes de dda abbassare cando sa connessione paret lenta. Su lìmite de calidade pro custu dispositivu in suta bàlet su matessi. Disativa·dda si sas diretas sighint a carrigare</string>
     <string name="earn_drops">Bìnchere drops</string>
     <string name="earn_drops_summary">Cando una direta cun drops est in riprodutzione, nara a Twitch chi ses castiende e reclama in automàticu sos drops cumpridos. Tenet bisòngiu de s\'atzessu.</string>
     <string name="drops_show_ads">Ammustra sa publitzidade in sas diretas cun drops</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">Permite s\'atzessu a sa memòria, a pustis torra a incarcare Sarva in Iscarrigamentos</string>
     <string name="ad_filter_log_save_failed">No est istadu possìbile sarvare su registru: %1$s</string>
     <string name="ad_filter_log_share">Cumpartzi</string>
-    <string name="ad_filter_log_share_failed">Peruna app in custa TV podet retzire su registru. Proa Sarva in Iscarrigamentos.</string>
+    <string name="ad_filter_log_share_failed">Peruna app in custu dispositivu podet retzire su registru. Proa Sarva in Iscarrigamentos.</string>
 </resources>

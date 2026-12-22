@@ -464,12 +464,12 @@
     <string name="ad_filter_proxy">وكيل فواصل الإعلانات</string>
     <string name="ad_filter_proxy_summary">يُستخدم فقط أثناء فاصل إعلاني عندما لا يُعثر على بث بدون إعلانات. عنوان خادم وكيل يعيد قائمة تشغيل البث، مع $channel للقناة، مثل https://eu.luminous.dev/live/$channel?allow_source=true&amp;fast_bread=true. يرى الوكيل القناة التي تشاهدها. فارغ: متوقف.</string>
     <string name="ad_filter_config_url">ملف إعدادات حظر الإعلانات</string>
-    <string name="lower_quality_on_drops">خفض الجودة إذا لم يتمكن هذا التلفاز من المواكبة</string>
-    <string name="lower_quality_on_drops_summary">عندما تتقطع الصورة بسبب فقدان الإطارات، التبديل إلى الجودة الأدنى التالية وتذكرها لهذا التلفاز</string>
-    <string name="quality_cap">حد الجودة لهذا التلفاز</string>
+    <string name="lower_quality_on_drops">خفض الجودة إذا لم يتمكن هذا الجهاز من المواكبة</string>
+    <string name="lower_quality_on_drops_summary">عندما تتقطع الصورة بسبب فقدان الإطارات، التبديل إلى الجودة الأدنى التالية وتذكرها لهذا الجهاز</string>
+    <string name="quality_cap">حد الجودة لهذا الجهاز</string>
     <string name="quality_cap_none">لا يوجد</string>
     <string name="quality_cap_set">%1$s (اضغط للإزالة)</string>
-    <string name="quality_lowered">لم يتمكن هذا التلفاز من المواكبة: خُفضت الجودة إلى %1$s</string>
+    <string name="quality_lowered">لم يتمكن هذا الجهاز من المواكبة: خُفضت الجودة إلى %1$s</string>
     <string name="match_frame_rate">مطابقة معدل الإطارات</string>
     <string name="match_frame_rate_summary">تبديل التلفاز إلى معدل تحديث يناسب البث (مثل 50 هرتز لـ 50 إطاراً/ث) لحركة أكثر سلاسة. بعض أجهزة التلفاز تصبح سوداء للحظة عند التبديل.</string>
     <string name="update_whats_new">الجديد:</string>
@@ -480,7 +480,7 @@
     <string name="chat_sync_with_video">مزامنة الدردشة مع الفيديو</string>
     <string name="chat_sync_with_video_summary">تنتظر الدردشة المباشرة حتى يلحق بها الفيديو، حتى لا تكشف ما سيحدث. يُطبَّق عند فتح الدردشة في المرة القادمة</string>
     <string name="force_highest_quality">إبقاء الجودة التلقائية في أعلى مستوى</string>
-    <string name="force_highest_quality_summary">تشغّل الجودة التلقائية دائمًا أفضل جودة بدلًا من خفضها عندما يبدو الاتصال بطيئًا. يظل حد الجودة لهذا التلفاز أدناه ساريًا. أوقفه إذا ظلّت البثوث تتوقف للتحميل</string>
+    <string name="force_highest_quality_summary">تشغّل الجودة التلقائية دائمًا أفضل جودة بدلًا من خفضها عندما يبدو الاتصال بطيئًا. يظل حد الجودة لهذا الجهاز أدناه ساريًا. أوقفه إذا ظلّت البثوث تتوقف للتحميل</string>
     <string name="earn_drops">ربح الدروبس</string>
     <string name="earn_drops_summary">أثناء تشغيل بث فيه دروبس، يُعلم Twitch بأنك تشاهد ويستلم الدروبس المكتملة تلقائيًا. يتطلب تسجيل الدخول.</string>
     <string name="drops_show_ads">عرض الإعلانات في البثوث التي فيها دروبس</string>
@@ -504,5 +504,5 @@
     <string name="ad_filter_log_permission">اسمح بالوصول إلى التخزين، ثم اضغط حفظ في التنزيلات مرة أخرى</string>
     <string name="ad_filter_log_save_failed">تعذّر حفظ السجل: %1$s</string>
     <string name="ad_filter_log_share">مشاركة</string>
-    <string name="ad_filter_log_share_failed">لا يوجد تطبيق على هذا التلفاز يمكنه استلام السجل. جرّب حفظ في التنزيلات.</string>
+    <string name="ad_filter_log_share_failed">لا يوجد تطبيق على هذا الجهاز يمكنه استلام السجل. جرّب حفظ في التنزيلات.</string>
 </resources>
